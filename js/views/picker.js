@@ -1,6 +1,7 @@
 // Exercise picker (used while logging) and the create / edit exercise form.
 import { h, icon, uid } from '../util.js';
-import { S, save, TYPES, EQUIP, groupById } from '../store.js';
+import { S, save, TYPES, EQUIP, groupById, familyOf, familyById, familyColor } from '../store.js';
+import { FAMILIES, MUSCLES } from '../library.js';
 import { shade } from '../colors.js';
 import { exDot } from './common.js';
 import { sessionsOf, tidySupersets } from '../stats.js';
@@ -12,16 +13,19 @@ export function matches(ex, q) {
   return q.toLowerCase().split(/\s+/).filter(Boolean).every(t => name.includes(t));
 }
 export const exSub = ex => [groupById(ex.group)?.name, ex.equip && cap(ex.equip)].filter(Boolean).join(', ');
-/** Does an exercise pass the group filter? '' = all, '-' = exercises without a group. */
-export const inGroup = (ex, f) => !f || (f === '-' ? !groupById(ex.group) : ex.group === f);
+/** Does an exercise pass the filter? '' = all, '-' = without a muscle, 'f:push' = a whole category, else one muscle. */
+export const inGroup = (ex, f) => !f || (f === '-' ? !groupById(ex.group) : f.startsWith('f:') ? !!groupById(ex.group) && familyOf(ex) === f.slice(2) : ex.group === f);
 
-/** Chips for filtering by muscle group. */
+/** Two rows of filter chips: the categories, and below them the muscles of the chosen category. */
 export function muscleChips(current, onChange) {
-  const all = visibleExercises(), used = new Set(all.map(e => e.group));
-  return h('div', { class: 'chips' }, chip('All', !current, () => onChange('')),
-    S.groups.filter(g => used.has(g.id)).map(g => h('button', { class: 'chip' + (current === g.id ? ' on' : ''), onclick: () => onChange(g.id) },
-      h('i', { class: 'ex-dot', style: { background: shade(g.color) } }), g.name)),
-    all.some(e => !groupById(e.group)) ? chip('No group', current === '-', () => onChange('-')) : null);
+  const fam = current.startsWith('f:') ? current.slice(2) : groupById(current)?.family;
+  const dot = id => h('i', { class: 'ex-dot', style: { background: shade(familyColor(id)) } });
+  const muscles = fam ? MUSCLES.filter(m => m.family === fam) : [];
+  return h('div', { class: 'chip-rows' },
+    h('div', { class: 'chips' }, chip('All', !current, () => onChange('')),
+      FAMILIES.map(f => h('button', { class: 'chip' + (fam === f.id ? ' on' : ''), onclick: () => onChange(fam === f.id ? '' : 'f:' + f.id) }, dot(f.id), f.name)),
+      visibleExercises().some(e => !groupById(e.group)) ? chip('No muscle', current === '-', () => onChange('-')) : null),
+    muscles.length > 1 ? h('div', { class: 'chips small' }, muscles.map(m => chip(m.name, current === m.id, () => onChange(current === m.id ? 'f:' + fam : m.id)))) : null);
 }
 
 export function openPicker({ multi, onPick }) {
@@ -52,7 +56,7 @@ export function openPicker({ multi, onPick }) {
       if (recent.length) kids.push(h('div', { class: 'list-label' }, 'Recently trained'), recent.map(item), h('div', { class: 'list-label' }, 'All exercises'));
     }
     kids.push(all.map(item));
-    if (!all.length && !q.trim()) kids.push(h('p', { class: 'hint center' }, 'No exercises in this group.'));
+    if (!all.length && !q.trim()) kids.push(h('p', { class: 'hint center' }, 'No exercises here.'));
     listEl.replaceChildren(...kids.flat());
     chipsEl.replaceWith(chipsEl = muscleChips(muscle, m => { muscle = m; paint(); }));
     if (footBtn) { footBtn.hidden = !chosen.length; footBtn.textContent = `Add ${chosen.length} exercise${chosen.length === 1 ? '' : 's'}`; }
@@ -108,9 +112,18 @@ export function openExerciseForm(ex, { name = '', onSaved } = {}) {
     const help = h('span', { class: 'field-hint' }, used ? 'The type cannot change once sets are logged.' : TYPE_HELP[d.type]);
     const nameIn = h('input', { type: 'text', value: d.name, placeholder: 'e.g. Pull-Up (wide grip)', autocapitalize: 'words', oninput: e => { d.name = e.target.value; } });
     const typeSel = select(Object.entries(TYPES), d.type, { disabled: used, onchange: e => { d.type = e.target.value; help.textContent = TYPE_HELP[d.type]; } });
+    // The muscle decides the colour, so show which one it gives.
+    const colorHint = h('div', { class: 'color-hint' });
+    const paintHint = () => { const g = groupById(d.group); colorHint.replaceChildren(h('i', { class: 'ex-dot big', style: { background: shade(g?.color) } }), h('span', null, g ? `Counts as ${familyById(g.family).name} and is shown in this colour.` : 'Choose the main muscle. It decides the colour.')); };
+    const muscleSel = h('select', { onchange: e => { d.group = e.target.value || null; paintHint(); } },
+      h('option', { value: '' }, 'Choose'),
+      FAMILIES.map(f => h('optgroup', { label: f.name }, MUSCLES.filter(m => m.family === f.id).map(m => h('option', { value: m.id }, m.name)))));
+    muscleSel.value = groupById(d.group) ? d.group : '';
+    paintHint();
     const save_ = async () => {
       d.name = d.name.trim();
       if (!d.name) { toast('Give the exercise a name.'); nameIn.focus(); return; }
+      if (!groupById(d.group)) { toast('Choose the main muscle.'); return; }
       if (S.exercises.some(e => e.id !== d.id && !e.archived && e.name.toLowerCase() === d.name.toLowerCase())) { toast('An exercise with this name already exists.'); return; }
       const i = S.exercises.findIndex(e => e.id === d.id);
       i >= 0 ? (S.exercises[i] = d) : S.exercises.push(d);
@@ -127,7 +140,8 @@ export function openExerciseForm(ex, { name = '', onSaved } = {}) {
         h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'How it is logged'), typeSel, help),
         h('div', { class: 'grid-2' },
           field('Equipment', select(EQUIP.map(e => [e, cap(e)]), d.equip || 'other', { onchange: e => { d.equip = e.target.value; } })),
-          field('Muscle group', select([['', 'None'], ...S.groups.map(g => [g.id, g.name])], groupById(d.group) ? d.group : '', { onchange: e => { d.group = e.target.value || null; } }))),
+          h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Muscle'), muscleSel)),
+        colorHint,
         field('Notes', h('textarea', { rows: 3, value: d.notes || '', placeholder: 'Machine settings, grip width, cues…', oninput: e => { d.notes = e.target.value; } }),
           'Shown on the card every time you log this exercise.'),
         isNew ? null : h('button', { class: 'btn btn-ghost danger', onclick: remove }, 'Delete exercise')),

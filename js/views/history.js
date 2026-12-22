@@ -2,9 +2,10 @@
 import { h, icon, uid, big, fmtDate, fmtTime, fmtDur, fmtClock, num, dayKey, weekStart, monthStart, MONTHS, MON, DAY } from '../util.js';
 import { S, save, exById, bwAt, gymById, groupById, exColor, isCardio } from '../store.js';
 import { idx, workoutStats, summarize, setText, streakWeeks, blocks } from '../stats.js';
+import { FAMILIES } from '../library.js';
 import { swipeable } from '../swipe.js';
 import { pushPage, back, actionSheet, confirmBox, toast, segmented, empty } from '../ui.js';
-import { setTable, gymDot, exDot, colorParts, mixBar } from './common.js';
+import { setTable, gymDot, exDot, colorParts, mainParts, mixBar } from './common.js';
 import { tile, editWorkout, startWorkout } from './editor.js';
 import { openExercise } from './exercise.js';
 
@@ -56,7 +57,7 @@ function dayTap(dayMs, list) {
   actionSheet(fmtDate(dayMs, { weekday: true, year: true }), [{ label: 'Log a workout on this day', onClick: () => editWorkout(null, dayMs) }]);
 }
 
-/** A ring split into the muscle colours trained that day, each arc as long as its share of the sets. */
+/** A ring split into the category colours trained that day, each arc as long as its share of the sets. */
 function ringOf(parts) {
   if (!parts.length) return 'var(--tx3)';
   if (parts.length === 1) return parts[0].color;
@@ -69,7 +70,10 @@ function ringOf(parts) {
   }
   return `conic-gradient(transparent 0 ${gap}%, ${stops.join(', ')})`;
 }
-const dayParts = list => colorParts(list.flatMap(w => w.exercises));
+const dayParts = list => mainParts(colorParts(list.flatMap(w => w.exercises)));
+/** Year view: a small square in the day's colour, cut diagonally when there are two or three. */
+const squareOf = parts => (parts.length < 2 ? parts[0]?.color || 'var(--tx3)'
+  : `linear-gradient(135deg, ${parts.map((p, i) => `${p.color} ${i / parts.length * 100}% ${(i + 1) / parts.length * 100}%`).join(', ')})`);
 
 function monthGrid(first, days, mini) {
   const d0 = new Date(first), y = d0.getFullYear(), m = d0.getMonth();
@@ -79,8 +83,7 @@ function monthGrid(first, days, mini) {
     const ms = new Date(y, m, d).getTime(), k = dayKey(ms), list = days.get(k);
     const cls = 'day' + (list ? ' has' : '') + (k === today ? ' today' : '') + (ms > Date.now() ? ' future' : '');
     const parts = list ? dayParts(list) : [];
-    // Year view: the square takes the colour of the muscle group with the most sets that day.
-    cells.push(mini ? h('span', { class: cls, style: list ? { background: parts.length ? parts.reduce((a, p) => (p.v > a.v ? p : a)).color : 'var(--tx3)' } : null })
+    cells.push(mini ? h('span', { class: cls, style: list ? { background: squareOf(parts) } : null })
       : h('button', { class: cls, style: list ? { '--ring': ringOf(parts) } : null, 'aria-label': `${d} ${MONTHS[m]}${list ? `, ${list.length} workout${list.length > 1 ? 's' : ''}: ${parts.map(p => p.name).join(', ')}` : ''}`, onclick: () => dayTap(ms, list) },
         h('span', null, d), list?.length > 1 ? h('i', null, list.length) : null));
   }
@@ -127,6 +130,13 @@ export function historyTab(rerender) {
 
   // "12 workouts, 2.8 per week": the period only counts up to today.
   const tally = (n, a, b) => `${n} workout${n === 1 ? '' : 's'}${n ? `, ${num(n / Math.max(1, (Math.min(b, now) - a) / (7 * DAY)), 1)} per week` : ''}`;
+  /** Names of the colours that appear on the days between a and b. */
+  const calLegend = (a, b) => {
+    const seen = new Map();
+    for (const list of days.values()) if (list[0].start >= a && list[0].start < b) for (const p of dayParts(list)) seen.set(p.key, p);
+    const parts = FAMILIES.map(f => seen.get(f.id)).filter(Boolean);
+    return parts.length ? h('div', { class: 'cal-legend' }, parts.map(p => h('span', null, h('i', { class: 'ex-dot', style: { background: p.color } }), p.name))) : null;
+  };
   let cal;
   if (view === 'month') {
     const next = new Date(year, cur.getMonth() + 1, 1).getTime(), n = count(cursor, next);
@@ -134,10 +144,7 @@ export function historyTab(rerender) {
       h('div', { class: 'cal-sub' }, tally(n, cursor, next)),
       h('div', { class: 'cal-wd' }, ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => h('span', null, d))),
       monthGrid(cursor, days),
-      (() => {   // which colours appear in this month
-        const parts = colorParts(ws.filter(w => w.start >= cursor && w.start < next).flatMap(w => w.exercises));
-        return parts.length ? h('div', { class: 'cal-legend' }, parts.map(p => h('span', null, h('i', { class: 'ex-dot', style: { background: p.color } }), p.name))) : null;
-      })(),
+      calLegend(cursor, next),
     ];
   } else {
     const n = count(new Date(year, 0, 1).getTime(), new Date(year + 1, 0, 1).getTime());
@@ -148,6 +155,7 @@ export function historyTab(rerender) {
         return h('button', { class: 'mini-month', 'aria-label': `${MONTHS[m]}, ${c} workouts`, onclick: () => { view = 'month'; cursor = first; rerender(); } },
           h('div', { class: 'mini-head' }, h('span', null, name), h('b', null, c || '')), monthGrid(first, days, true));
       })),
+      calLegend(new Date(year, 0, 1).getTime(), new Date(year + 1, 0, 1).getTime()),
     ];
   }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { S, rev, bwAt } from '../js/store.js';
-import { LIBRARY, DEFAULT_GROUPS } from '../js/library.js';
+import { S, rev, bwAt, groupById, familyOf, exColor } from '../js/store.js';
+import { LIBRARY, MUSCLES, FAMILIES } from '../js/library.js';
 import { PALETTE, shade } from '../js/colors.js';
 import * as st from '../js/stats.js';
 import { makeDemo } from '../js/demo.js';
@@ -80,14 +80,23 @@ near(st.repBest(B, 'g2')[7].ext, 95); assert.equal(st.repBest(B, 'g2')[8], null)
 // live PR at g1 compares with g1 only: 102.5 is a record there although g2 already has it
 assert.deepEqual(st.livePRs(S.exercises.find(e => e.id === B), [{ t: 'n', kg: 102.5, reps: 5, done: true }], 80, 'g1').get(0), ['rm', 'wt', 'vol']);
 assert.equal(st.livePRs(S.exercises.find(e => e.id === B), [{ t: 'n', kg: 102.5, reps: 5, done: true }], 80, 'g2').size, 0);
-// ---- muscle groups: sets per week ----
-S.groups = DEFAULT_GROUPS.map(g => ({ ...g }));
-assert.equal(S.exercises.find(e => e.id === B).group, 'chest'); assert.equal(S.exercises.find(e => e.id === 'lib-barbell-curl').group, 'arms');
-assert.equal(S.exercises.find(e => e.id === 'lib-clean').group, null);
+// ---- muscles, categories, colours ----
+for (const e of LIBRARY) assert.ok(groupById(e.group), 'no muscle: ' + e.name);
+assert.ok(MUSCLES.every(m => FAMILIES.some(f => f.id === m.family)));
+const fam = n => { const e = LIBRARY.find(x => x.name === n); assert.ok(e, n); return familyOf(e); };
+for (const [f, names] of Object.entries({
+  push: ['Bench Press', 'Overhead Press', 'Front Raise (Cable)', 'Triceps Pushdown', 'Dip'],
+  pull: ['Pull-Up', 'Bent-Over Row', 'Deadlift', 'Rack Pull', 'Back Extension', 'Barbell Curl', 'Wrist Curl', 'Shrug', 'Face Pull', 'Reverse Fly (Machine)'],
+  legs: ['Squat', 'Romanian Deadlift', 'Sumo Deadlift', 'Trap Bar Deadlift', 'Hip Thrust', 'Hip Abduction (Machine)', 'Hip Adduction (Machine)', 'Seated Calf Raise'],
+  other: ['Lateral Raise (Cable)', 'Upright Row', 'Plank', 'Clean', 'Burpee', 'Cable External Rotation'], cardio: ['Running', 'Stair Climber'],
+})) for (const n of names) assert.equal(fam(n), f, n);
+const col = n => exColor(LIBRARY.find(e => e.name === n));
+assert.equal(col('Bench Press'), PALETTE.green[2]); assert.equal(col('Deadlift'), PALETTE.orange[2]); assert.equal(col('Squat'), PALETTE.indigo[2]); assert.equal(col('Plank'), PALETTE.grey[2]);
+S.settings.colors = { pull: 'red' }; assert.equal(col('Deadlift'), PALETTE.red[2]); delete S.settings.colors;
 rev.n++;
 const gsw = st.groupSets(day(35), now, 'week');
 const sumBy = k => gsw.reduce((a, b) => a + (b.by[k] || 0), 0);
-assert.equal(sumBy('chest'), 2 + 2 + 1 + 1, 'bench working sets, warm-up left out'); assert.equal(sumBy('back'), 2); assert.equal(sumBy(''), 0);
+assert.equal(sumBy('chest'), 2 + 2 + 1 + 1, 'bench working sets, warm-up left out'); assert.equal(sumBy('lats'), 2); assert.equal(sumBy(''), 0);
 assert.equal(gsw.reduce((a, b) => a + b.total, 0), 8);
 assert.equal(shade('green', 0), PALETTE.green[2]); assert.equal(shade('green', 2), PALETTE.green[0]); assert.equal(shade('green', -2), PALETTE.green[4]); assert.equal(shade(undefined, 1).length, 7);
 S.gyms = [];

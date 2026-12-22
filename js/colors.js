@@ -1,6 +1,6 @@
-// The app's colour system: 12 fixed colours, each in five fixed shades.
-// A muscle group picks one of the 12 colours. A gym picks a shade level. A line in a graph is then
-// "the exercise's muscle colour, in the gym's shade". Everything that does not depend on a gym uses
+// The app's colour system: fixed colours, each in five fixed shades.
+// Every muscle belongs to a category (push, pull, legs, other, cardio) and a category has one colour.
+// A gym picks a shade level. A line in a graph is then "the category's colour, in the gym's shade". Everything that does not depend on a gym uses
 // the middle shade (index 2). Shades run from very light (index 0) to very dark (index 4).
 export const PALETTE = {
   red: ["#fdc9c4", "#fd948c", "#f4514f", "#c53a3a", "#9d2d2d"],
@@ -16,8 +16,9 @@ export const PALETTE = {
   magenta: ["#ffc4f0", "#f691e1", "#df5fc8", "#b447a1", "#8a327b"],
   pink: ["#fed7de", "#ffb7c6", "#fc93ac", "#d1778d", "#a35b6d"],
 };
-/** Grey in the same five shades: exercises without a muscle group, and gym markers outside a graph. */
+/** Grey in the same five shades: the Other category, exercises without a muscle, and gym markers outside a graph. */
 export const NEUTRAL = ["#e4e8ed", "#bec5cc", "#979fa8", "#757d85", "#585e65"];
+PALETTE.grey = NEUTRAL;
 export const COLOR_KEYS = Object.keys(PALETTE);
 
 /** Shade levels a gym can have, as [level, label]. The first free one is offered to a new gym. */

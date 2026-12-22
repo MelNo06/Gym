@@ -187,16 +187,17 @@ export function barChart(el, w, H, o) {
 
 /**
  * One bar per category, each in its own colour, with the value written above it and the name below.
- * o = { bars:[{label, v, color, rows}], yFmt, label }
+ * o = { bars:[{label, v, color, rows, onTap}], yFmt, label, flat }. `flat` writes the names level instead of slanted.
+ * Bars with onTap act as buttons; the others show a tooltip while touched.
  */
 export function catBars(el, w, H, o) {
   const fmt = o.yFmt || (v => num(v, 0));
   const ticks = niceTicks(0, Math.max(4, ...o.bars.map(b => b.v)) * 1.12, 3).filter(t => Number.isInteger(t));
   const hi = ticks.at(-1), labels = ticks.map(fmt);
-  const ml = Math.max(...labels.map(t => t.length)) * 6.3 + 12, mr = 8, mt = 18, mb = 64;   // room below for slanted names
+  const ml = Math.max(...labels.map(t => t.length)) * 6.3 + 12, mr = 8, mt = 18, mb = o.flat ? 26 : 64;   // room below for slanted names
   const svg = s('svg', { width: w, height: H, viewBox: `0 0 ${w} ${H}`, role: 'img', 'aria-label': o.label || 'Chart' });
   const pw = w - ml - mr, ph = H - mt - mb, Y = y => mt + (1 - y / hi) * ph;
-  const slot = pw / o.bars.length, bw = clamp(slot - 6, 4, 34);
+  const slot = pw / o.bars.length, bw = clamp(slot - 6, 4, o.flat ? 52 : 34);
   ticks.forEach((t, i) => svg.append(
     s('line', { x1: ml, x2: w - mr, y1: Y(t), y2: Y(t), class: 'grid' }),
     s('text', { x: ml - 7, y: Y(t) + 3.5, class: 'tick', 'text-anchor': 'end' }, labels[i])));
@@ -208,10 +209,17 @@ export function catBars(el, w, H, o) {
       g.append(s('path', { d: `M${x},${y0}V${y0 - hgt + r}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}V${y0}Z`, fill: b.color }));
       g.append(s('text', { x: cx, y: y0 - hgt - 5, class: 'bar-val', 'text-anchor': 'middle' }, fmt(b.v)));
     } else g.append(s('rect', { x, y: y0 - 2, width: bw, height: 2, rx: 1, fill: b.color, opacity: .55 }));   // empty: a thin stub in the group colour
-    g.append(s('text', { x: cx + 4, y: y0 + 13, class: 'tick cat', 'text-anchor': 'end', transform: `rotate(-45 ${cx + 4} ${y0 + 13})` }, b.label));
+    if (o.flat) g.append(s('text', { x: cx, y: y0 + 18, class: 'tick cat', 'text-anchor': 'middle' }, b.label));
+    else g.append(s('text', { x: cx + 4, y: y0 + 13, class: 'tick cat', 'text-anchor': 'end', transform: `rotate(-45 ${cx + 4} ${y0 + 13})` }, b.label));
+    if (b.onTap) {
+      g.append(s('rect', { x: cx - slot / 2, y: 0, width: slot, height: H, fill: 'transparent' }));
+      for (const [k, v] of [['role', 'button'], ['class', 'tap-bar'], ['aria-label', `${b.label}: ${fmt(b.v)}`]]) g.setAttribute(k, v);
+      g.addEventListener('click', b.onTap);
+    }
     svg.append(g); marks[i] = g;
   });
   el.append(svg);
+  if (o.bars.some(b => b.onTap)) return;
   scrub(el, svg, o.bars.map((b, i) => ({ px: ml + slot * (i + .5), i, title: b.label, rows: b.rows || [{ label: 'Sets', value: fmt(b.v), color: b.color }] })), {
     top: mt, bottom: mt + ph, w, onShow: it => marks.forEach((g, i) => g.setAttribute('opacity', !it || it.i === i ? 1 : .45)),
   });

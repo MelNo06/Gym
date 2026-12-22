@@ -1,6 +1,7 @@
 // Pieces shared by several screens.
 import { h, icon, num, signed } from '../util.js';
-import { S, save, exColor, exById, groupById } from '../store.js';
+import { S, save, exColor, exById, groupById, familyOf, familyColor } from '../store.js';
+import { FAMILIES } from '../library.js';
 import { shade, NEUTRAL } from '../colors.js';
 import { calc, setText, PR_LABEL, RANGES, progress } from '../stats.js';
 import { segmented } from '../ui.js';
@@ -12,23 +13,28 @@ export const gymDot = (g, colorKey) => h('i', { class: 'gym-dot', style: { backg
 export const exDot = ex => h('i', { class: 'ex-dot', style: { background: exColor(ex) } });
 
 /**
- * Sets per muscle group of a list of logged exercises, in the order of the muscle group list.
- * Each part carries the group's colour, so a workout can be drawn as a strip or ring of its muscles.
+ * Sets per category (push, pull, legs, other, cardio) of a list of logged exercises, with the category's colour,
+ * so a workout can be drawn as a strip or ring of what was trained.
  */
 export function colorParts(exercises, count = we => we.sets.filter(s => s.t !== 'w').length) {
-  const by = new Map();
+  const by = {};
   for (const we of exercises) {
     const ex = exById(we.exId), n = ex ? count(we) : 0;
-    if (!n) continue;
-    const k = groupById(ex.group) ? ex.group : '';
-    by.set(k, (by.get(k) || 0) + n);
+    if (n) { const f = familyOf(ex); by[f] = (by[f] || 0) + n; }
   }
-  return [...S.groups.map(g => g.id), ''].filter(k => by.has(k)).map(k => {
-    const g = groupById(k);
-    return { key: k, v: by.get(k), color: g ? shade(g.color) : NEUTRAL[2], name: g ? g.name : 'No group' };
-  });
+  return FAMILIES.filter(f => by[f.id]).map(f => ({ key: f.id, v: by[f.id], color: shade(familyColor(f.id)), name: f.name }));
 }
-/** Thin strip split into the muscle colours of a workout or routine, each as wide as its share of the sets. */
+/**
+ * What a day was about, for the calendar: push, pull and legs with at least three sets. Grey and cardio only show
+ * when none of the three was trained, and a few stray sets do not colour the day.
+ */
+export function mainParts(parts) {
+  const main = parts.filter(p => p.key === 'push' || p.key === 'pull' || p.key === 'legs');
+  if (!main.length) return parts;
+  const real = main.filter(p => p.v >= 3);
+  return real.length ? real : [main.reduce((a, p) => (p.v > a.v ? p : a))];
+}
+/** Thin strip split into the category colours of a workout or routine, each as wide as its share of the sets. */
 export const mixBar = parts => (parts.length ? h('div', { class: 'mix', 'aria-hidden': 'true' }, parts.map(p => h('i', { style: { flex: String(p.v), background: p.color } }))) : null);
 
 /**

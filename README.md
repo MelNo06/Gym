@@ -2,14 +2,15 @@
 
 A personal workout log that runs as a Home Screen web app on the iPhone. It works offline and keeps all data on the device.
 
-The interface is black, graphite and chalk-white with no hue of its own, so that every colour on screen is a muscle group.
+The interface is black, graphite and chalk-white with no hue of its own, so that every colour on screen says what you train: push, pull, legs, other or cardio.
 
-- **Workout:** log sets against your previous session, with set types, notes, routines and live record badges.
-- **History:** month and year calendar, every past workout, back-filling and editing.
-- **Progress:** every logged exercise with its trend (tap for its graphs), and sets per week for each muscle group.
+- **Workout:** log sets against your previous session, with set types, supersets, notes, routines and live record badges. Time, volume and sets done stay visible at the top.
+- **Delete:** swipe a set, exercise, workout, routine, gym or weigh-in from right to left.
+- **History:** month and year calendar in the colours of what was trained, every past workout, back-filling and editing.
+- **Progress:** every logged exercise with its trend (tap for its graphs), and sets per week for push, pull, legs and other, down to the single muscle.
 - **Exercises:** about 170 built-in exercises plus your own, each with graphs, all-time records and session history.
 - **Me:** body weight, height, age, your gyms, backup and restore.
-- **Colours:** each exercise belongs to a muscle group with one of 12 fixed colours. Each gym has one of five shades. A graph line is the exercise's colour in the gym's shade (`js/colors.js`).
+- **Colours:** each exercise has one main muscle, and the muscle's category gives the colour (`js/library.js`, changeable per category under Me). Each gym has one of five shades. A graph line is the exercise's colour in the gym's shade (`js/colors.js`).
 - **Gyms:** every workout can be tagged with a gym. Previous values and records are kept per gym.
 
 ## Install on an iPhone
@@ -26,13 +27,18 @@ The Home Screen app stores its data separately from Safari. Removing the icon de
 - **Volume:** sets × reps × load. Warm-up sets are left out of volume, records and 1RM.
 - **Trend:** least-squares line through the per-session values in the selected range.
 
+## Where the data lives
+
+Only on the phone, in two copies: IndexedDB and localStorage. Each write is timed and repeated on a fresh connection if iOS has cut the old one, and at start-up the newer copy wins. Neither copy is guaranteed to move to a new phone, so export a backup before switching.
+
 ## Development
 
 Plain HTML, CSS and ES modules. There is no build step and there are no dependencies; GitHub Pages serves the repository root.
 
-- `js/store.js` data model and IndexedDB persistence
+- `js/store.js` data model and persistence
 - `js/stats.js` loads, 1RM, records, trends
 - `js/charts.js` SVG charts
+- `js/swipe.js` swipe to delete
 - `js/views/` one file per screen
 - `sw.js` offline cache
 

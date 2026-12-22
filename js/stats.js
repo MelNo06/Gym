@@ -294,7 +294,7 @@ export function bins(from, to, unit) {
 }
 
 /**
- * Working sets per muscle group in weekly or monthly bins. `by` maps group id ('' = no group) to a set count,
+ * Working sets per muscle in weekly or monthly bins. `by` maps muscle id ('' = no muscle) to a set count,
  * `weeks` is how many weeks of the bin have passed, so count / weeks is the weekly average of a month.
  */
 export function groupSets(from, to, unit) {

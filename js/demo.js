@@ -22,11 +22,12 @@ export function makeDemo(now = Date.now()) {
 
   // [name, 1RM at start, 1RM now, reps, sets, warm-up?]
   const PLAN = {
+    Upper: [['Bench Press', 82, 112, 6, 3, 1], ['Bent-Over Row', 75, 100, 8, 3], ['Shoulder Press (Dumbbell)', 24, 34, 9, 3], ['Lat Pulldown', 70, 92, 10, 3], ['Lateral Raise (Dumbbell)', 12, 18, 12, 3], ['Barbell Curl', 38, 50, 9, 2]],
     Push: [['Bench Press', 82, 112, 5, 3, 1], ['Overhead Press', 50, 68, 6, 3, 1], ['Incline Bench Press (Dumbbell)', 30, 42, 9, 3], ['Lateral Raise (Dumbbell)', 12, 18, 12, 3], ['Triceps Rope Pushdown', 32, 48, 12, 3], ['Dip', 'bw', 0, 8, 3]],
     Pull: [['Deadlift', 130, 180, 4, 2, 1], ['Pull-Up', 'bw', 0, 6, 4], ['Bent-Over Row', 75, 100, 8, 3], ['Lat Pulldown', 70, 92, 10, 3], ['Barbell Curl', 38, 50, 9, 3], ['Plank', 'time', 0, 0, 2]],
     Legs: [['Squat', 100, 142, 5, 3, 1], ['Romanian Deadlift', 95, 130, 8, 3], ['Leg Press', 200, 290, 10, 3], ['Seated Leg Curl', 55, 75, 11, 3], ['Standing Calf Raise', 90, 130, 12, 3], ['Hanging Leg Raise', 'reps', 0, 0, 3]],
   };
-  const order = ['Push', 'Pull', 'Legs'];
+  const order = ['Upper', 'Legs', 'Push', 'Pull'];
   // The second gym's machines and cables run about 15 % heavier, so the same lift moves less weight there.
   const MACHINE = new Set(['Triceps Rope Pushdown', 'Lat Pulldown', 'Leg Press', 'Seated Leg Curl', 'Standing Calf Raise']);
   const workouts = [];
@@ -45,7 +46,7 @@ export function makeDemo(now = Date.now()) {
       workouts.push({ id: 'demo' + d, name: 'Run', gymId, start, end: start + km * (5.6 - 0.5 * p) * 60000, notes: '', routineId: null, exercises: [{ exId: id('Running'), notes: '', sets: [{ t: 'n', km, sec: Math.round(km * (5.6 - 0.5 * p + jit(0.15)) * 60) }] }] });
       continue;
     }
-    const name = order[k++ % 3], exercises = [];
+    const name = order[k++ % 4], exercises = [];
     for (const [ex, a, b, reps, nsets, warm] of PLAN[name]) {
       const sets = [];
       if (a === 'time') for (let i = 0; i < nsets; i++) sets.push({ t: 'n', sec: Math.round((60 + 70 * p) * form - i * 10) });
@@ -65,13 +66,14 @@ export function makeDemo(now = Date.now()) {
         if (warm) sets.push({ t: 'w', kg: r25(wk * 0.6), reps: 5 });
         for (let i = 0; i < nsets; i++) sets.push({ t: 'n', kg: wk, reps: Math.max(1, reps + (rnd() < 0.25 ? 1 : 0) - Math.floor(i * 0.6 + rnd() * 0.7)) });
       }
-      exercises.push({ exId: id(ex), notes: '', sets });
+      const ss = name === 'Push' && (ex === 'Lateral Raise (Dumbbell)' || ex === 'Triceps Rope Pushdown') ? { ss: 'demo-ss' } : {};
+      exercises.push({ exId: id(ex), ...ss, notes: '', sets });
     }
     workouts.push({ id: 'demo' + d, name, gymId, start, end: start + (58 + rnd() * 25) * 60000, notes: '', routineId: 'demo-' + name, exercises });
   }
   const routines = order.map(name => {
     const last = workouts.filter(w => w.name === name).at(-1);
-    return { id: 'demo-' + name, name, notes: '', exercises: last ? last.exercises.map(we => ({ exId: we.exId, notes: '', sets: we.sets.map(s => ({ ...s })) })) : [] };
+    return { id: 'demo-' + name, name, notes: '', exercises: last ? last.exercises.map(we => ({ ...we, sets: we.sets.map(s => ({ ...s })) })) : [] };
   });
   return {
     app: 'gym', schema: 1, exportedAt: new Date(now).toISOString(),

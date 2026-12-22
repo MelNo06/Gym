@@ -21,50 +21,50 @@ Low-to-High Cable Fly|weight|cable|chest
 Push-Up|wbw|bodyweight|chest
 Dip|wbw|bodyweight|chest
 Dip (Assisted)|abw|machine|chest
-Pull-Up|wbw|bodyweight|back
-Chin-Up|wbw|bodyweight|back
-Neutral-Grip Pull-Up|wbw|bodyweight|back
-Pull-Up (Assisted)|abw|machine|back
-Lat Pulldown|weight|cable|back
-Close-Grip Lat Pulldown|weight|cable|back
-Neutral-Grip Lat Pulldown|weight|cable|back
-Straight-Arm Pulldown|weight|cable|back
-Lat Pulldown (Machine)|weight|machine|back
-Bent-Over Row|weight|barbell|back
-Pendlay Row|weight|barbell|back
-T-Bar Row|weight|barbell|back
-Dumbbell Row|weight|dumbbell|back
-Chest-Supported Row (Dumbbell)|weight|dumbbell|back
-Seated Cable Row|weight|cable|back
-Seated Row (Machine)|weight|machine|back
-Chest-Supported Row (Machine)|weight|machine|back
-Single-Arm Cable Row|weight|cable|back
-Inverted Row|wbw|bodyweight|back
-Deadlift|weight|barbell|back
+Pull-Up|wbw|bodyweight|lats
+Chin-Up|wbw|bodyweight|lats
+Neutral-Grip Pull-Up|wbw|bodyweight|lats
+Pull-Up (Assisted)|abw|machine|lats
+Lat Pulldown|weight|cable|lats
+Close-Grip Lat Pulldown|weight|cable|lats
+Neutral-Grip Lat Pulldown|weight|cable|lats
+Straight-Arm Pulldown|weight|cable|lats
+Lat Pulldown (Machine)|weight|machine|lats
+Bent-Over Row|weight|barbell|upper-back
+Pendlay Row|weight|barbell|upper-back
+T-Bar Row|weight|barbell|upper-back
+Dumbbell Row|weight|dumbbell|upper-back
+Chest-Supported Row (Dumbbell)|weight|dumbbell|upper-back
+Seated Cable Row|weight|cable|upper-back
+Seated Row (Machine)|weight|machine|upper-back
+Chest-Supported Row (Machine)|weight|machine|upper-back
+Single-Arm Cable Row|weight|cable|upper-back
+Inverted Row|wbw|bodyweight|upper-back
+Deadlift|weight|barbell|lower-back
 Sumo Deadlift|weight|barbell|glutes
-Rack Pull|weight|barbell|back
+Rack Pull|weight|barbell|upper-back
 Trap Bar Deadlift|weight|barbell|quads
-Back Extension|wbw|bodyweight|back
+Back Extension|wbw|bodyweight|lower-back
 Good Morning|weight|barbell|hamstrings
-Shrug|weight|barbell|back
-Shrug (Dumbbell)|weight|dumbbell|back
-Face Pull|weight|cable|shoulders
-Overhead Press|weight|barbell|shoulders
-Push Press|weight|barbell|shoulders
-Seated Overhead Press|weight|barbell|shoulders
-Shoulder Press (Dumbbell)|weight|dumbbell|shoulders
-Arnold Press|weight|dumbbell|shoulders
-Shoulder Press (Machine)|weight|machine|shoulders
-Shoulder Press (Smith Machine)|weight|machine|shoulders
-Lateral Raise (Dumbbell)|weight|dumbbell|shoulders
-Lateral Raise (Cable)|weight|cable|shoulders
-Lateral Raise (Machine)|weight|machine|shoulders
-Front Raise (Dumbbell)|weight|dumbbell|shoulders
-Front Raise (Cable)|weight|cable|shoulders
-Reverse Fly (Dumbbell)|weight|dumbbell|shoulders
-Reverse Fly (Machine)|weight|machine|shoulders
-Reverse Fly (Cable)|weight|cable|shoulders
-Upright Row|weight|barbell|shoulders
+Shrug|weight|barbell|traps
+Shrug (Dumbbell)|weight|dumbbell|traps
+Face Pull|weight|cable|rear-delts
+Overhead Press|weight|barbell|front-delts
+Push Press|weight|barbell|front-delts
+Seated Overhead Press|weight|barbell|front-delts
+Shoulder Press (Dumbbell)|weight|dumbbell|front-delts
+Arnold Press|weight|dumbbell|front-delts
+Shoulder Press (Machine)|weight|machine|front-delts
+Shoulder Press (Smith Machine)|weight|machine|front-delts
+Lateral Raise (Dumbbell)|weight|dumbbell|side-delts
+Lateral Raise (Cable)|weight|cable|side-delts
+Lateral Raise (Machine)|weight|machine|side-delts
+Front Raise (Dumbbell)|weight|dumbbell|front-delts
+Front Raise (Cable)|weight|cable|front-delts
+Reverse Fly (Dumbbell)|weight|dumbbell|rear-delts
+Reverse Fly (Machine)|weight|machine|rear-delts
+Reverse Fly (Cable)|weight|cable|rear-delts
+Upright Row|weight|barbell|side-delts
 Barbell Curl|weight|barbell|biceps
 EZ-Bar Curl|weight|barbell|biceps
 Dumbbell Curl|weight|dumbbell|biceps
@@ -125,8 +125,8 @@ Hip Thrust|weight|barbell|glutes
 Hip Thrust (Machine)|weight|machine|glutes
 Glute Bridge|weight|barbell|glutes
 Cable Kickback|weight|cable|glutes
-Hip Abduction (Machine)|weight|machine|glutes
-Hip Adduction (Machine)|weight|machine|glutes
+Hip Abduction (Machine)|weight|machine|abductors
+Hip Adduction (Machine)|weight|machine|adductors
 Cable Pull-Through|weight|cable|glutes
 Standing Calf Raise|weight|machine|calves
 Seated Calf Raise|weight|machine|calves
@@ -151,19 +151,19 @@ Side Plank|time|bodyweight|abs
 L-Sit|time|bodyweight|abs
 Toes-to-Bar|bw|bodyweight|abs
 Dragon Flag|bw|bodyweight|abs
-Muscle-Up|wbw|bodyweight|back
+Muscle-Up|wbw|bodyweight|lats
 Kettlebell Swing|weight|kettlebell|glutes
-Turkish Get-Up|weight|kettlebell|full body
-Clean|weight|barbell|full body
-Power Clean|weight|barbell|full body
-Clean and Jerk|weight|barbell|full body
-Snatch|weight|barbell|full body
-Thruster|weight|barbell|full body
-Burpee|bw|bodyweight|full body
-Sled Push|weight|other|full body
-Band Pull-Apart|bw|band|shoulders
-Landmine Press|weight|barbell|shoulders
-Cable External Rotation|weight|cable|shoulders
+Turkish Get-Up|weight|kettlebell|full-body
+Clean|weight|barbell|full-body
+Power Clean|weight|barbell|full-body
+Clean and Jerk|weight|barbell|full-body
+Snatch|weight|barbell|full-body
+Thruster|weight|barbell|full-body
+Burpee|bw|bodyweight|full-body
+Sled Push|weight|other|full-body
+Band Pull-Apart|bw|band|rear-delts
+Landmine Press|weight|barbell|front-delts
+Cable External Rotation|weight|cable|side-delts
 Running|dist|other|cardio
 Treadmill|dist|machine|cardio
 Cycling|dist|other|cardio
@@ -178,16 +178,22 @@ Walking|dist|other|cardio
 
 export const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-/** Muscle groups every install starts with. The user can rename, recolour, add and delete them. */
-export const DEFAULT_GROUPS = [
-  ['chest', 'Chest', 'green'], ['back', 'Back', 'orange'], ['shoulders', 'Shoulders', 'yellow'], ['arms', 'Arms', 'pink'],
-  ['quads', 'Quads', 'red'], ['hamstrings', 'Hamstrings', 'blue'], ['glutes', 'Glutes', 'magenta'], ['calves', 'Calves', 'violet'],
-  ['abs', 'Abs', 'teal'], ['cardio', 'Cardio', 'cyan'],
-].map(([id, name, color]) => ({ id, name, color }));
-/** Muscle tag of the list above -> group id. Full-body lifts start without a group. */
-export const toGroup = muscle => ({ biceps: 'arms', triceps: 'arms', forearms: 'arms', 'full body': null })[muscle] ?? (DEFAULT_GROUPS.some(g => g.id === muscle) ? muscle : null);
+/** Categories: [id, name, default colour]. Each has one colour, which can be changed under Me. */
+export const FAMILIES = [['push', 'Push', 'green'], ['pull', 'Pull', 'orange'], ['legs', 'Legs', 'indigo'], ['other', 'Other', 'grey'], ['cardio', 'Cardio', 'cyan']]
+  .map(([id, name, color]) => ({ id, name, color }));
+
+/** Every muscle an exercise can train, and the category that decides its colour. */
+export const MUSCLES = [
+  ['chest', 'Chest', 'push'], ['front-delts', 'Front delts', 'push'], ['triceps', 'Triceps', 'push'],
+  ['lats', 'Lats', 'pull'], ['upper-back', 'Upper back', 'pull'], ['traps', 'Traps', 'pull'], ['rear-delts', 'Rear delts', 'pull'],
+  ['lower-back', 'Lower back', 'pull'], ['biceps', 'Biceps', 'pull'], ['forearms', 'Forearms', 'pull'],
+  ['quads', 'Quads', 'legs'], ['hamstrings', 'Hamstrings', 'legs'], ['glutes', 'Glutes', 'legs'], ['adductors', 'Adductors', 'legs'],
+  ['abductors', 'Abductors', 'legs'], ['calves', 'Calves', 'legs'],
+  ['side-delts', 'Side delts', 'other'], ['abs', 'Abs', 'other'], ['full-body', 'Full body', 'other'],
+  ['cardio', 'Cardio', 'cardio'],
+].map(([id, name, family]) => ({ id, name, family }));
 
 export const LIBRARY = RAW.trim().split('\n').map(line => {
   const [name, type, equip, muscle] = line.split('|');
-  return { id: 'lib-' + slug(name), name, type, equip, group: toGroup(muscle), notes: '', builtin: true };
+  return { id: 'lib-' + slug(name), name, type, equip, group: muscle, notes: '', builtin: true };
 });
