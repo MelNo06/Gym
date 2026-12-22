@@ -3,7 +3,7 @@ import { LIBRARY, FAMILIES, MUSCLES } from './library.js';
 import { shade } from './colors.js';
 import { dayKey, parseDay } from './util.js';
 
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 const DB = 'gym', STORE = 'kv', SCHEMA = 3;
 const KEYS = ['exercises', 'workouts', 'routines', 'measurements', 'gyms', 'profile', 'settings', 'active', 'meta'];
 

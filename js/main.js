@@ -90,17 +90,15 @@ function healViewport() {
 }
 document.addEventListener('focusout', () => setTimeout(healViewport, 180));
 
-// ---- opening animation ----
-// The splash is plain markup in index.html so it is on screen before any script runs.
-// It stays for its animation (about a second), then fades into the app.
+// ---- loading screen ----
+// The film is plain markup in index.html, so it is on screen before any script runs. The app starts behind it.
 function hideSplash() {
   const el = document.getElementById('splash');
   if (!el) return;
-  const quick = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  setTimeout(() => {
+  window.splashDone.then(() => {
     el.classList.add('out');
-    setTimeout(() => el.remove(), 420);
-  }, Math.max(0, (quick ? 250 : 1150) - performance.now()));
+    setTimeout(() => el.remove(), 440);
+  });
 }
 
 // ---- start ----

@@ -27,6 +27,10 @@ The Home Screen app stores its data separately from Safari. Removing the icon de
 - **Volume:** sets × reps × load. Warm-up sets are left out of volume, records and 1RM.
 - **Trend:** least-squares line through the per-session values in the selected range.
 
+## Loading screen
+
+`splash/nm-hevc.mp4` (H.264 as a fallback) plays while the app starts; a tap skips it. The logic is inline in `index.html`: a still picture stands in where iOS does not autoplay films (Low Power Mode), and it is only shown briefly while a workout is running. `sw.js` answers Safari's range requests from the cache, so the film also plays offline. It has no sound track, so music keeps playing.
+
 ## Where the data lives
 
 Only on the phone, in two copies: IndexedDB and localStorage. Each write is timed and repeated on a fresh connection if iOS has cut the old one, and at start-up the newer copy wins. Neither copy is guaranteed to move to a new phone, so export a backup before switching.
