@@ -41,6 +41,11 @@ export function makeDemo(now = Date.now()) {
     if (start > now) continue;
     const p = prog(d), form = 1 + Math.sin(d / 23) * 0.015 + jit(0.012), bw = bwOn(d);
     const gymId = wd === 6 ? null : wd === 5 || (d > 380 && d < 420) ? 'demo-g2' : 'demo-g1';
+    if (wd === 6 && rnd() < .35) {
+      const sec = Math.round((35 + rnd() * 25) * 60), kmh = 24 + 4 * p + jit(1);
+      workouts.push({ id: 'demo' + d, name: 'Bike', gymId, start, end: start + sec * 1000, notes: '', routineId: null, exercises: [{ exId: id('Stationary Bike'), notes: '', sets: [{ t: 'n', km: +(kmh * sec / 3600).toFixed(1), sec }] }] });
+      continue;
+    }
     if (wd === 6) {
       const km = +(4 + rnd() * 4).toFixed(1);
       workouts.push({ id: 'demo' + d, name: 'Run', gymId, start, end: start + km * (5.6 - 0.5 * p) * 60000, notes: '', routineId: null, exercises: [{ exId: id('Running'), notes: '', sets: [{ t: 'n', km, sec: Math.round(km * (5.6 - 0.5 * p + jit(0.15)) * 60) }] }] });

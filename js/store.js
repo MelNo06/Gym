@@ -3,7 +3,7 @@ import { LIBRARY, FAMILIES, MUSCLES } from './library.js';
 import { shade } from './colors.js';
 import { dayKey, parseDay } from './util.js';
 
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.6.0';
 const DB = 'gym', STORE = 'kv', SCHEMA = 3;
 const KEYS = ['exercises', 'workouts', 'routines', 'measurements', 'gyms', 'profile', 'settings', 'active', 'meta'];
 
@@ -15,7 +15,7 @@ export const TYPES = {
   time: 'Duration',
   dist: 'Distance',
 };
-export const EQUIP = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'band', 'other'];
+export const EQUIP = ['barbell', 'dumbbell', 'machine', 'smith machine', 'cable', 'bodyweight', 'kettlebell', 'band', 'other'];
 export const isBW = ex => ex.type === 'wbw' || ex.type === 'abw' || ex.type === 'bw';
 export const hasReps = ex => ex.type !== 'time' && ex.type !== 'dist';
 
@@ -142,6 +142,11 @@ function normalize() {
       e.group = lib.get(e.id) || (muscleMap.has(old) ? old : null); delete e.muscle;
     }
     S.meta.muscles = true; delete S.meta.groupsSeeded; dirty.add('exercises').add('meta');
+  }
+  if (!S.meta.smith) {                             // 1.6: the Smith machine is its own equipment
+    const lib = new Set(LIBRARY.filter(e => e.equip === 'smith machine').map(e => e.id));
+    for (const e of S.exercises) if (lib.has(e.id) && e.equip === 'machine') e.equip = 'smith machine';
+    S.meta.smith = true; dirty.add('exercises').add('meta');
   }
   S.gyms.forEach((g, i) => {                       // 1.2: a gym has a shade, not a colour of its own
     if (g.shade == null) { g.shade = [0, 1, -1, 2, -2][i % 5]; delete g.color; dirty.add('gyms'); }

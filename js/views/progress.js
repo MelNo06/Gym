@@ -1,10 +1,10 @@
-// Progress tab: "Exercises" (every logged lift, tap for its graphs) and "Muscles" (sets per week: push, pull, legs, other; tap one for its single muscles).
+// Progress tab: "Exercises" (every logged lift, tap for its graphs) and "Muscles" (sets per week: push, pull, legs, other, and time for cardio; tap one for its single muscles or exercises).
 // The Exercises bottom tab (the full exercise list) lives here too.
-import { h, icon, num, fmtDate, signed, weekStart, MON, DAY } from '../util.js';
+import { h, icon, num, fmtDate, fmtDur, signed, weekStart, MON, DAY } from '../util.js';
 import { S, exColor, exById, groupById, familyColor } from '../store.js';
 import { FAMILIES, MUSCLES } from '../library.js';
 import { shade } from '../colors.js';
-import { sessionsOf, primarySeries, trend, rangeFrom, RANGE_TEXT, groupSets } from '../stats.js';
+import { sessionsOf, primarySeries, trend, rangeFrom, RANGE_TEXT, groupSets, cardioBins, addCardio } from '../stats.js';
 import { empty, segmented, toast, pushPage } from '../ui.js';
 import { barChart, catBars, spark } from '../charts.js';
 import { rangeControl, chartCard, deltaChip, exDot } from './common.js';
@@ -59,7 +59,9 @@ function exercisesView(rerender) {
 
 // ---------------------------------------------------------------- Progress > Muscles
 /** Sets done since Monday, one bar per muscle group. Starts again at zero every Monday. */
-// Sets are the measure of volume here, all gyms together. Cardio has its own numbers under History.
+// Sets are the measure of volume for lifting, time for cardio, so cardio never shares an axis with the others.
+// All gyms count together.
+const CARDIO = FAMILIES.find(f => f.id === 'cardio');
 const FAMS = FAMILIES.filter(f => f.id !== 'cardio');
 const musclesOf = id => [...MUSCLES.filter(m => m.family === id), ...(id === 'other' ? [{ id: '', name: 'No muscle chosen' }] : [])];
 const famSum = (by, id) => musclesOf(id).reduce((a, m) => a + (by[m.id] || 0), 0);
@@ -76,9 +78,21 @@ function weekSets() {
   return { mon, by, last: last?.by || {} };
 }
 
+/** Cardio since Monday per exercise, with ticked sets of the running workout. */
+function weekCardio() {
+  const now = Date.now(), by = { ...cardioBins(weekStart(now), now, 'week')[0].by };
+  for (const k in by) by[k] = { ...by[k] };
+  for (const we of S.active?.exercises || []) addCardio(by, we, we.sets.filter(s => s.done));
+  return by;
+}
+const sumOf = (by, key) => Object.values(by).reduce((a, x) => a + x[key], 0);
+const mins = sec => (sec ? fmtDur(sec) : '0m');
+const times = n => `${n} session${n === 1 ? '' : 's'}`;
+
 function thisWeekCard() {
+  const c = weekCardio(), n = sumOf(c, 'n');
   const w = weekSets(), total = FAMS.reduce((a, f) => a + famSum(w.by, f.id), 0);
-  return chartCard({
+  const card = chartCard({
     title: 'This week', value: sets(total), height: 210,
     sub: `Since Monday ${fmtDate(w.mon)}. Tap a bar to see the single muscles.`,
     draw: (el, W, H) => catBars(el, W, H, {
@@ -86,6 +100,9 @@ function thisWeekCard() {
       bars: FAMS.map(f => ({ label: f.name, v: famSum(w.by, f.id), color: shade(familyColor(f.id)), onTap: () => openFamily(f) })),
     }),
   });
+  card.append(h('button', { class: 'cardio-row', onclick: openCardio }, h('i', { class: 'ex-dot big', style: { background: shade(familyColor('cardio')) } }),
+    h('b', null, 'Cardio'), h('span', null, n ? times(n) : 'none yet'), h('strong', null, mins(sumOf(c, 'sec'))), icon('right', 16)));
+  return card;
 }
 
 /** Weekly or monthly bins for the chosen range, with everything a bar chart of them needs. */
@@ -103,30 +120,34 @@ function overTime() {
     if (bs.length <= 6) return `${d.getDate()} ${MON[d.getMonth()]}`;
     return d.getDate() <= 7 ? (d.getMonth() === 0 ? String(d.getFullYear()) : MON[d.getMonth()]) : null;
   };
-  const f = v => num(v, monthly ? 1 : 0);
-  /** get(by) picks the number of sets out of one bin. */
-  const card = ({ name, color, get, more, height = 130 }) => {
-    const sum = bs.reduce((a, b) => a + get(b.by), 0), avg = sum / weeks;
+  const fSets = v => num(v, monthly ? 1 : 0);
+  /** get(by) picks the number of sets (or, with `time`, the minutes) out of one bin. */
+  const cardio = cardioBins(from, now, monthly ? 'month' : 'week');
+  const card = ({ name, color, get, more, moreText = 'Single muscles', height = 130, time = false }) => {
+    const src = time ? cardio : bs, unit = time ? 'min' : 'sets', f = time ? v => num(v, 0) : fSets;
+    const sum = src.reduce((a, b) => a + get(b.by), 0), avg = sum / weeks;
     const val = b => get(b.by) / (monthly ? b.weeks : 1);
     return chartCard({
-      title: [h('i', { class: 'ex-dot big', style: { background: color } }), name], value: num(avg, 1), sub: 'sets per week on average', height,
-      chip: more ? h('button', { class: 'more-link', onclick: more }, 'Single muscles', icon('right', 14)) : null,
-      draw: (el, w, H) => barChart(el, w, H, { label: `${name}: sets per week`, color, avg, yFmt: f,
-        bins: bs.map(b => ({ v: val(b), tick: tick(b), title: title(b), rows: [{ label: name, value: `${f(val(b))} sets`, color }] })) }),
+      title: [h('i', { class: 'ex-dot big', style: { background: color } }), name], value: time ? mins(avg * 60) : num(avg, 1), sub: `${time ? 'time' : 'sets'} per week on average`, height,
+      chip: more ? h('button', { class: 'more-link', onclick: more }, moreText, icon('right', 14)) : null,
+      draw: (el, w, H) => barChart(el, w, H, { label: `${name}: ${unit} per week`, color, avg, yFmt: f,
+        bins: src.map(b => ({ v: val(b), tick: tick(b), title: title(b), rows: [{ label: name, value: `${f(val(b))} ${unit}`, color }] })) }),
     });
   };
   const total = get => bs.reduce((a, b) => a + get(b.by), 0);
+  const cardioTotal = () => { const t = {}; for (const b of cardio) for (const k in b.by) { const o = t[k] ||= { sec: 0, km: 0, n: 0 }; for (const q in o) o[q] += b.by[k][q]; } return t; };
   const note = h('p', { class: 'hint' }, (monthly ? 'Each bar is one month, shown as its average number of sets per week. ' : 'Each bar is one week. ') + 'Warm-up sets are left out and all gyms are added together.');
-  return { range, card, total, note };
+  return { range, card, total, note, monthly, cardioTotal };
 }
 
 function musclesView(rerender) {
-  const o = overTime();
+  const o = overTime(), cardio = o.cardioTotal();
   const shown = FAMS.filter(f => o.total(by => famSum(by, f.id)));
   return [
     thisWeekCard(), h('div', { class: 'section-head' }, h('h2', null, 'Over time')), rangeControl(rerender),
-    ...(shown.length ? [o.note, ...shown.map(f => o.card({ name: f.name, color: shade(familyColor(f.id)), get: by => famSum(by, f.id), more: () => openFamily(f) }))]
-      : [empty(`No sets in the ${RANGE_TEXT[o.range]}`, 'Pick a longer range.')]),
+    ...(shown.length ? [o.note, ...shown.map(f => o.card({ name: f.name, color: shade(familyColor(f.id)), get: by => famSum(by, f.id), more: () => openFamily(f) }))] : []),
+    ...(Object.keys(cardio).length ? [shown.length ? null : o.note, o.card({ name: CARDIO.name, color: shade(familyColor('cardio')), time: true, get: by => sumOf(by, 'sec') / 60, more: openCardio, moreText: 'Single exercises' })] : []),
+    ...(shown.length || Object.keys(cardio).length ? [] : [empty(`No sets in the ${RANGE_TEXT[o.range]}`, 'Pick a longer range.')]),
   ];
 }
 
@@ -154,6 +175,36 @@ function openFamily(f) {
         ...(trained.length ? [share(o.range === 'All' ? 'All time' : RANGE_TEXT[o.range].replace(/^l/, 'L'), id => o.total(by => by[id] || 0), 'Share of the sets for each muscle'), o.note,
           ...trained.map(({ m }) => o.card({ name: m.name, color, get: by => by[m.id] || 0 }))]
           : [empty(`No sets in the ${RANGE_TEXT[o.range]}`, 'Pick a longer range.')]),
+      ],
+    };
+  });
+}
+
+/** Cardio up close: time per exercise, this week and over the chosen range. Every exercise opens its graphs and sessions. */
+function openCardio() {
+  const page = pushPage(() => {
+    const color = shade(familyColor('cardio')), o = overTime(), all = o.cardioTotal();
+    const byTime = by => Object.entries(by).map(([id, x]) => ({ ex: exById(id), ...x })).sort((a, b) => b.sec - a.sec || b.n - a.n);
+    const share = (title, by, sub) => {
+      const list = byTime(by), sec = sumOf(by, 'sec');
+      return h('section', { class: 'card' },
+        h('div', { class: 'chart-head' }, h('h3', null, title), h('div', { class: 'chart-value' }, mins(sec))), h('div', { class: 'chart-sub' }, sub),
+        list.length ? h('div', { class: 'shares' }, list.map(x => h('button', { class: 'share two', onclick: () => openExercise(x.ex.id) },
+          h('span', null, x.ex.name, icon('right', 14)), h('small', null, [times(x.n), x.km ? `${num(x.km, 1)} km` : null, x.sec ? fmtDur(x.sec) : 'no time entered'].filter(Boolean).join(', ')), h('b', null, sec ? `${Math.round(x.sec / sec * 100)} %` : '–'),
+          h('i', null, h('u', { style: { width: (sec ? x.sec / sec * 100 : 0) + '%', background: color } })))))
+          : h('p', { class: 'chart-note' }, 'No cardio yet.'));
+    };
+    const list = byTime(all);
+    return {
+      title: CARDIO.name,
+      body: [
+        share('This week', weekCardio(), `Since Monday ${fmtDate(weekStart(Date.now()))}`),
+        h('div', { class: 'section-head' }, h('h2', null, 'Over time')), rangeControl(() => page.render()),
+        ...(list.length ? [
+          share(o.range === 'All' ? 'All time' : RANGE_TEXT[o.range].replace(/^l/, 'L'), all, 'Tap an exercise for its graphs and every session'),
+          h('p', { class: 'hint' }, (o.monthly ? 'Each bar is one month, shown as its average minutes per week. ' : 'Each bar is one week, in minutes. ') + 'Sessions logged without a time are missing here.'),
+          ...list.filter(x => x.sec).map(x => o.card({ name: x.ex.name, color, time: true, get: by => (by[x.ex.id]?.sec || 0) / 60, more: () => openExercise(x.ex.id), moreText: 'All sessions' }))]
+          : [empty(`No cardio in the ${RANGE_TEXT[o.range]}`, 'Pick a longer range.')]),
       ],
     };
   });

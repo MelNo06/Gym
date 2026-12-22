@@ -1,5 +1,5 @@
 // Everything derived from the raw log: loads, estimated 1RM, records, PRs, trends, bins.
-import { S, rev, exById, bwAt, gymById, groupById } from './store.js';
+import { S, rev, exById, bwAt, gymById, groupById, isCardio } from './store.js';
 import { DAY, num, fmtClock, weekStart, monthStart } from './util.js';
 
 // ---- estimated one-rep max ----
@@ -316,6 +316,28 @@ export function groupSets(from, to, unit) {
     }
   }
   return out;
+}
+
+/**
+ * Cardio in the same bins as groupSets: `by` maps exercise id to { sec, km, n } (n = sessions).
+ * `from` = -Infinity is not allowed; pass the first workout's start instead.
+ */
+export function cardioBins(from, to, unit) {
+  const start = unit === 'week' ? weekStart : monthStart, out = groupSets(from, to, unit).map(b => ({ x: b.x, weeks: b.weeks, by: {} }));
+  const at = new Map(out.map(b => [b.x, b]));
+  for (const w of S.workouts) {
+    const b = at.get(start(w.start));
+    if (b) for (const we of w.exercises) addCardio(b.by, we);
+  }
+  return out;
+}
+/** Add one logged cardio exercise to a { exId: { sec, km, n } } table. Other exercises are ignored. */
+export function addCardio(by, we, sets = we.sets) {
+  const ex = exById(we.exId);
+  if (!isCardio(ex) || !sets.length) return;
+  const o = by[ex.id] ||= { sec: 0, km: 0, n: 0 };
+  o.n++;
+  for (const s of sets) { o.sec += s.sec || 0; o.km += s.km || 0; }
 }
 
 /** Consecutive weeks with at least one workout, counting back from this week (or last week if this one is still empty). */

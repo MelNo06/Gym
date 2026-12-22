@@ -222,6 +222,13 @@ export function openEditor(draft, mode, opts = {}) {
       ...others.map(o => h('button', { class: 'action row', onclick: () => { close(); join([o]); } }, exDot(exById(o.exId)), h('span', null, exById(o.exId).name))),
     ], { title: `Superset ${exById(we.exId).name} with` });
   }
+  function supersetMenu(we) {
+    const { items } = blockOf(we);
+    actionSheet('Superset', [
+      { label: 'Add another exercise', onClick: () => chooseSuperset(items.at(-1)) },
+      { label: 'Split up the superset', hint: 'The exercises stay in the ' + (routine ? 'routine' : 'workout'), onClick: () => { items.forEach(x => { delete x.ss; }); touch(); page.render(); } },
+    ]);
+  }
   const leave = we => { const b = blockOf(we), i = draft.exercises.indexOf(we); draft.exercises.splice(i, 1); delete we.ss; draft.exercises.splice(draft.exercises.indexOf(b.items.filter(x => x !== we).at(-1)) + 1, 0, we); tidySupersets(draft.exercises); touch(); page.render(); };
   const blockOf = we => blocks(draft.exercises).find(b => b.items.includes(we));
   /** After a tick inside a superset, bring the next open set of the next exercise into view. */
@@ -246,12 +253,8 @@ export function openEditor(draft, mode, opts = {}) {
   /** Everything between two gaps: one exercise, or a superset with its cards joined under one label. */
   function blockEl(b) {
     if (!b.ss) return item(b.items[0]);
-    const menu = () => actionSheet('Superset', [
-      { label: 'Add another exercise', onClick: () => chooseSuperset(b.items.at(-1)) },
-      { label: 'Split up the superset', hint: 'The exercises stay in the workout', onClick: () => { b.items.forEach(we => { delete we.ss; }); touch(); page.render(); } },
-    ]);
     return h('div', { class: 'superset' },
-      h('div', { class: 'ss-head' }, h('span', { class: 'ss-tag' }, icon('link', 15), 'Superset'), h('button', { class: 'icon-btn', 'aria-label': 'Superset options', onclick: menu }, icon('more', 20))),
+      h('div', { class: 'ss-head' }, h('span', { class: 'ss-tag' }, icon('link', 15), 'Superset'), h('button', { class: 'icon-btn', 'aria-label': 'Superset options', onclick: () => supersetMenu(b.items[0]) }, icon('more', 20))),
       b.items.map(item));
   }
   function card(we) {
@@ -280,7 +283,7 @@ export function openEditor(draft, mode, opts = {}) {
       rowsEl,
       h('div', { class: 'card-btns' },
         h('button', { class: 'btn btn-soft', onclick: () => { we.sets.push({ t: 'n', done: false }); touch(); rerender(we); } }, icon('plus', 16), 'Add set'),
-        we.ss ? null : h('button', { class: 'btn btn-soft quiet', onclick: () => chooseSuperset(we) }, icon('link', 16), 'Superset')));
+        we.ss ? h('button', { class: 'btn ss-sign', 'aria-label': 'Part of a superset, options', onclick: () => supersetMenu(we) }, icon('link', 15), 'Superset') : null));
     we.sets.forEach((_, si) => rowsEl.append(row(ex, we, si, prev, el)));
     el._we = we;
     if (live) paintPRs(el, we, ex);

@@ -1,31 +1,36 @@
-// Installed on an iPhone with the status bar drawn over the page, iOS reports a window that is shorter
-// than the screen by the height of the status bar, yet starts the page at the very top. The page then
-// ends above the bottom edge, and iOS draws nothing in the strip below it (stretching the page into it
-// was tried in 1.3.1 and gets cut off). That strip is taller than the home-indicator area, so the app
-// needs no bottom padding of its own there: this takes the gap off the bottom safe-area inset, which
-// moves the tab bar down to the true end of the drawable screen.
+// Fits the installed app to the iPhone's screen. Two kinds of installed icon exist:
+//  - added before 1.6 (status bar "black-translucent"): the page runs under the status bar. iOS 26 blurs the top
+//    of it and may start the window one status bar too short. css/app.css asks for the full window; until iOS
+//    grants it, the page ends above a strip that is taller than the home-indicator area, so the app needs no
+//    bottom padding of its own there.
+//  - added since 1.6 (status bar "default"): the page starts below the status bar and reaches the bottom edge.
+//    Nothing to correct; the window is shorter than the screen only because the status bar is not part of it.
 const installed = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
 
-function safeBottom() {
+function insets() {
   const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom)';
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)';
   document.body.append(probe);
-  const px = parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+  const cs = getComputedStyle(probe), out = { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
   probe.remove();
-  return px;
+  return out;
 }
-function measure() {
-  const gap = Math.round(screen.height - window.innerHeight);
-  const portrait = Math.abs(window.innerWidth - screen.width) < 2;
-  return installed && portrait && gap > 8 && gap < 90 ? gap : 0;
-}
+const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
 
-// Measured once at start-up, before any keyboard can disturb the numbers.
-let gap = measure();
-window.addEventListener('orientationchange', () => setTimeout(() => { gap = measure(); fitScreen(); }, 600));
+/** The numbers behind the decision, separate from the DOM so they can be tested. Returns { under, sb } with sb = null for "leave it". */
+export function fitFor({ installed, screenW, screenH, w, h, top, bottom }) {
+  const under = installed && top > 8;
+  const gap = Math.round(screenH - h), portrait = Math.abs(w - screenW) < 2;
+  return { under, sb: under && portrait && gap > 8 && gap < 90 ? Math.max(0, Math.round(bottom - gap)) : null };
+}
 
 export function fitScreen() {
-  const root = document.documentElement;
-  if (gap) root.style.setProperty('--sb', Math.max(0, Math.round(safeBottom() - gap)) + 'px');
-  else root.style.removeProperty('--sb');          // normal case: the stylesheet's own safe-area value applies
+  if (typing()) return;                            // the keyboard would disturb the numbers
+  const { top, bottom } = insets(), root = document.documentElement;
+  const f = fitFor({ installed, screenW: screen.width, screenH: screen.height, w: window.innerWidth, h: window.innerHeight, top, bottom });
+  root.classList.toggle('under-bar', f.under);
+  if (f.sb == null) root.style.removeProperty('--sb'); else root.style.setProperty('--sb', f.sb + 'px');
 }
+// iOS grants the full window a moment after the start and announces it with a resize.
+window.addEventListener('resize', fitScreen);
+window.addEventListener('orientationchange', () => setTimeout(fitScreen, 600));

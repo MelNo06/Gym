@@ -156,7 +156,7 @@ export function xyChart(el, w, H, o) {
 /** Vertical bars from zero. o = { bins:[{v, title, tick, rows}], color, yFmt, avg, label } */
 export function barChart(el, w, H, o) {
   const fmt = o.yFmt || (v => num(v, 0));
-  const max = Math.max(1e-9, ...o.bins.map(b => b.v), o.avg || 0);
+  const max = Math.max(1, ...o.bins.map(b => b.v), o.avg || 0);
   let ticks = niceTicks(0, max * 1.05, 3);
   if (o.integer) ticks = ticks.filter(t => Number.isInteger(t));
   const hi = ticks.at(-1), labels = ticks.map(fmt);

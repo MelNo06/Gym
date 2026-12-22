@@ -9,8 +9,8 @@ Close-Grip Bench Press|weight|barbell|triceps
 Bench Press (Dumbbell)|weight|dumbbell|chest
 Incline Bench Press (Dumbbell)|weight|dumbbell|chest
 Decline Bench Press (Dumbbell)|weight|dumbbell|chest
-Bench Press (Smith Machine)|weight|machine|chest
-Incline Bench Press (Smith Machine)|weight|machine|chest
+Bench Press (Smith Machine)|weight|smith machine|chest
+Incline Bench Press (Smith Machine)|weight|smith machine|chest
 Chest Press (Machine)|weight|machine|chest
 Incline Chest Press (Machine)|weight|machine|chest
 Chest Fly (Dumbbell)|weight|dumbbell|chest
@@ -55,7 +55,7 @@ Seated Overhead Press|weight|barbell|front-delts
 Shoulder Press (Dumbbell)|weight|dumbbell|front-delts
 Arnold Press|weight|dumbbell|front-delts
 Shoulder Press (Machine)|weight|machine|front-delts
-Shoulder Press (Smith Machine)|weight|machine|front-delts
+Shoulder Press (Smith Machine)|weight|smith machine|front-delts
 Lateral Raise (Dumbbell)|weight|dumbbell|side-delts
 Lateral Raise (Cable)|weight|cable|side-delts
 Lateral Raise (Machine)|weight|machine|side-delts
@@ -98,7 +98,7 @@ Squat|weight|barbell|quads
 Front Squat|weight|barbell|quads
 Pause Squat|weight|barbell|quads
 Box Squat|weight|barbell|quads
-Squat (Smith Machine)|weight|machine|quads
+Squat (Smith Machine)|weight|smith machine|quads
 Goblet Squat|weight|dumbbell|quads
 Hack Squat|weight|machine|quads
 Pendulum Squat|weight|machine|quads
@@ -131,7 +131,7 @@ Cable Pull-Through|weight|cable|glutes
 Standing Calf Raise|weight|machine|calves
 Seated Calf Raise|weight|machine|calves
 Calf Press (Leg Press)|weight|machine|calves
-Calf Raise (Smith Machine)|weight|machine|calves
+Calf Raise (Smith Machine)|weight|smith machine|calves
 Single-Leg Calf Raise|wbw|bodyweight|calves
 Tibialis Raise|weight|machine|calves
 Crunch|wbw|bodyweight|abs
@@ -186,10 +186,10 @@ export const FAMILIES = [['push', 'Push', 'green'], ['pull', 'Pull', 'orange'], 
 export const MUSCLES = [
   ['chest', 'Chest', 'push'], ['front-delts', 'Front delts', 'push'], ['triceps', 'Triceps', 'push'],
   ['lats', 'Lats', 'pull'], ['upper-back', 'Upper back', 'pull'], ['traps', 'Traps', 'pull'], ['rear-delts', 'Rear delts', 'pull'],
-  ['lower-back', 'Lower back', 'pull'], ['biceps', 'Biceps', 'pull'], ['forearms', 'Forearms', 'pull'],
+  ['lower-back', 'Lower back', 'pull'], ['biceps', 'Biceps', 'pull'],
   ['quads', 'Quads', 'legs'], ['hamstrings', 'Hamstrings', 'legs'], ['glutes', 'Glutes', 'legs'], ['adductors', 'Adductors', 'legs'],
   ['abductors', 'Abductors', 'legs'], ['calves', 'Calves', 'legs'],
-  ['side-delts', 'Side delts', 'other'], ['abs', 'Abs', 'other'], ['full-body', 'Full body', 'other'],
+  ['side-delts', 'Side delts', 'other'], ['forearms', 'Forearms', 'other'], ['abs', 'Abs', 'other'], ['full-body', 'Full body', 'other'],
   ['cardio', 'Cardio', 'cardio'],
 ].map(([id, name, family]) => ({ id, name, family }));
 

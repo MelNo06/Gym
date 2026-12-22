@@ -1,3 +1,5 @@
+// fit.js reads a few browser globals when it loads
+globalThis.window ??= { matchMedia: () => ({ matches: false }), addEventListener() {} };
 import assert from 'node:assert/strict';
 import { S, rev, bwAt, groupById, familyOf, exColor } from '../js/store.js';
 import { LIBRARY, MUSCLES, FAMILIES } from '../js/library.js';
@@ -86,9 +88,9 @@ assert.ok(MUSCLES.every(m => FAMILIES.some(f => f.id === m.family)));
 const fam = n => { const e = LIBRARY.find(x => x.name === n); assert.ok(e, n); return familyOf(e); };
 for (const [f, names] of Object.entries({
   push: ['Bench Press', 'Overhead Press', 'Front Raise (Cable)', 'Triceps Pushdown', 'Dip'],
-  pull: ['Pull-Up', 'Bent-Over Row', 'Deadlift', 'Rack Pull', 'Back Extension', 'Barbell Curl', 'Wrist Curl', 'Shrug', 'Face Pull', 'Reverse Fly (Machine)'],
+  pull: ['Pull-Up', 'Bent-Over Row', 'Deadlift', 'Rack Pull', 'Back Extension', 'Barbell Curl', 'Shrug', 'Face Pull', 'Reverse Fly (Machine)'],
   legs: ['Squat', 'Romanian Deadlift', 'Sumo Deadlift', 'Trap Bar Deadlift', 'Hip Thrust', 'Hip Abduction (Machine)', 'Hip Adduction (Machine)', 'Seated Calf Raise'],
-  other: ['Lateral Raise (Cable)', 'Upright Row', 'Plank', 'Clean', 'Burpee', 'Cable External Rotation'], cardio: ['Running', 'Stair Climber'],
+  other: ['Lateral Raise (Cable)', 'Upright Row', 'Wrist Curl', 'Dead Hang', 'Plank', 'Clean', 'Burpee', 'Cable External Rotation'], cardio: ['Running', 'Stair Climber'],
 })) for (const n of names) assert.equal(fam(n), f, n);
 const col = n => exColor(LIBRARY.find(e => e.name === n));
 assert.equal(col('Bench Press'), PALETTE.green[2]); assert.equal(col('Deadlift'), PALETTE.orange[2]); assert.equal(col('Squat'), PALETTE.indigo[2]); assert.equal(col('Plank'), PALETTE.grey[2]);
@@ -109,6 +111,21 @@ assert.deepEqual(st.blocks(list).map(b => b.items.length), [3, 1, 1]);
 st.joinSuperset(list, c2, [d2], 's3'); assert.deepEqual(st.blocks(list).map(b => b.items.map(x => x.exId).join('')), ['ae', 'b', 'cd']);
 list.splice(list.indexOf(d2), 1); st.tidySupersets(list); assert.equal(c2.ss, undefined, 'a superset of one is dissolved');
 assert.equal(st.progress({ exercises: list }).n, 8); assert.equal(st.progress({ exercises: list }).done, 4);
+
+// ---- cardio time ----
+S.workouts.push({ id: 'c1', name: 'Run', start: day(1), end: day(1) + 36e5, exercises: [{ exId: 'lib-running', sets: [{ t: 'n', km: 5, sec: 1500 }, { t: 'n', km: 1, sec: 400 }] }, { exId: B, sets: [{ t: 'n', kg: 1, reps: 1 }] }] },
+  { id: 'c2', name: 'Bike', start: day(1) + 1, end: day(1) + 2, exercises: [{ exId: 'lib-cycling', sets: [{ t: 'n', km: 20 }] }] }); rev.n++;
+const cb = st.cardioBins(day(10), now, 'week').reduce((a, b) => ({ ...a, ...b.by }), {});
+assert.deepEqual(cb, { 'lib-running': { sec: 1900, km: 6, n: 1 }, 'lib-cycling': { sec: 0, km: 20, n: 1 } });
+assert.equal(LIBRARY.filter(e => e.equip === 'smith machine').length, 5);
+
+// ---- screen fit: [case, input, expected] ----
+const { fitFor } = await import('../js/fit.js');
+const air = { installed: true, screenW: 420, screenH: 912, w: 420, top: 68, bottom: 34 };
+assert.deepEqual(fitFor({ ...air, h: 844 }), { under: true, sb: 0 }, 'old icon, short window');
+assert.deepEqual(fitFor({ ...air, h: 912 }), { under: true, sb: null }, 'old icon, full window: normal bottom inset');
+assert.deepEqual(fitFor({ ...air, h: 844, top: 0 }), { under: false, sb: null }, 'new icon below the status bar');
+assert.deepEqual(fitFor({ ...air, h: 700, installed: false, top: 0 }), { under: false, sb: null }, 'browser');
 
 // demo data sanity
 const demo = makeDemo(now);

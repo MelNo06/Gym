@@ -13,9 +13,16 @@
   --r: 18px; --r2: 12px;
   --disp: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --kb: 0px;
+  --top-tab: 18px; --top-page: 8px;    /* space between the status bar and the first line, on tabs and on pages */
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: var(--bg); overscroll-behavior: none; }
+/* Installed on iOS 26 with the page drawn under the status bar, WebKit gives the app a window that is one status
+   bar too short, which leaves a dead strip at the bottom. It hands out the full window once the document is as
+   tall as the screen. The body stays fixed at the visible height, so nothing scrolls. (class set in index.html) */
+html.installed { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+/* There iOS also blurs everything down to about 35 px below the status bar, so headers start under that. */
+html.installed.under-bar { --top-tab: 32px; --top-page: 34px; }
 /* The shell is sized with dvh, not inset: 0. In an installed iOS web app, inset-based sizing can stop short of the bottom edge. */
 body {
   position: fixed; top: 0; left: 0; right: 0; height: 100%; height: 100dvh; overflow: hidden; color: var(--tx);
@@ -40,7 +47,7 @@ small { font-size: 13px; color: var(--tx3); }
 #app { position: absolute; inset: 0; display: flex; flex-direction: column; }
 /* Solid black behind the status bar, so scrolled content never runs under the clock. */
 #app::before { content: ''; position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: var(--st); background: var(--bg); }
-#view { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--st) + 18px) 16px 32px; display: flex; flex-direction: column; gap: 14px; }
+#view { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--st) + var(--top-tab)) 16px 32px; display: flex; flex-direction: column; gap: 14px; }
 #view > *, .page-body > * { flex-shrink: 0; }
 #tabbar { display: grid; grid-template-columns: repeat(5, 1fr); padding: 0 6px calc(3px + var(--sb)); background: var(--bg); border-top: 1px solid var(--line); }
 #tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 0 5px; font-size: 11.5px; font-weight: 500; letter-spacing: .01em; color: var(--tx3); transition: color .15s; }
@@ -60,7 +67,7 @@ small { font-size: 13px; color: var(--tx3); }
 .page { position: absolute; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; transform: translateX(100%); transition: transform .26s cubic-bezier(.2, .8, .2, 1); }
 .page.up { transform: translateY(100%); }
 .page.in { transform: none; }
-.page-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: calc(var(--st) + 8px) 14px 8px 6px; border-bottom: 1px solid var(--line); }
+.page-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: calc(var(--st) + var(--top-page)) 14px 8px 6px; border-bottom: 1px solid var(--line); }
 .page-title { font: 600 22px/1.1 var(--disp); letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-actions { display: flex; align-items: center; gap: 4px; }
 .page-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 16px calc(36px + var(--sb) + var(--kb)); display: flex; flex-direction: column; gap: 14px; }
@@ -246,7 +253,7 @@ h3 > .ex-dot { margin-right: 9px; }
 .dragging .grip { color: var(--tx); }
 .card-btns { display: flex; gap: 8px; }
 .card-btns .btn { min-height: 44px; font-size: 15px; }
-.card-btns .quiet { flex: 0 0 auto; width: auto; padding: 0 14px; background: none; color: var(--tx2); box-shadow: inset 0 0 0 1px var(--line2); }
+.ss-sign { flex: 0 0 auto; width: auto; padding: 0 6px 0 10px; gap: 6px; color: var(--tx2); }
 
 /* Superset: a frame with its label in the top left corner, the cards inside joined without a gap. */
 .superset { position: relative; scroll-margin-top: 10px; border: 1.5px solid var(--line2); border-radius: calc(var(--r) + 4px); padding: 0 4px 4px; background: var(--s2); }
@@ -381,9 +388,17 @@ h3 > .ex-dot { margin-right: 9px; }
 /* Share of each muscle in its category. */
 .shares { display: flex; flex-direction: column; gap: 13px; }
 .share { display: grid; grid-template-columns: 1fr auto 52px; align-items: baseline; gap: 6px 10px; font-weight: 500; }
+.share { width: 100%; text-align: left; } button.share:active { opacity: .6; }
+.share.two { grid-template-columns: 1fr 60px; } .share.two small { grid-column: 1 / -1; order: 3; margin-top: -1px; } .share.two i { order: 2; }
+.share span { display: inline-flex; align-items: center; gap: 4px; } .share span svg { color: var(--tx3); }
 .share b { font: 600 21px/1 var(--disp); text-align: right; font-variant-numeric: tabular-nums; }
 .share i { grid-column: 1 / -1; height: 7px; border-radius: 3.5px; background: var(--s3); overflow: hidden; }
 .share u { display: block; height: 100%; border-radius: 3.5px; }
+/* Cardio is measured in time, so it stands below the set bars instead of between them. */
+.cardio-row { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 -4px; padding: 14px 0 6px; border-top: 1px solid var(--line); text-align: left; }
+.cardio-row b { font-weight: 600; } .cardio-row span { flex: 1; font-size: 13px; color: var(--tx2); }
+.cardio-row strong { font: 600 23px/1 var(--disp); } .cardio-row svg { align-self: center; color: var(--tx3); }
+.cardio-row:active { opacity: .6; }
 .tap-bar { cursor: pointer; } .tap-bar:active { opacity: .6; }
 .more-link { display: inline-flex; align-items: center; gap: 2px; order: 2; margin-left: auto; padding: 6px 0; font-weight: 600; color: var(--tx); }
 

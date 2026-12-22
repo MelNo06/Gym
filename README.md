@@ -7,7 +7,7 @@ The interface is black, graphite and chalk-white with no hue of its own, so that
 - **Workout:** log sets against your previous session, with set types, supersets, notes, routines and live record badges. Time, volume and sets done stay visible at the top.
 - **Delete:** swipe a set, exercise, workout, routine, gym or weigh-in from right to left.
 - **History:** month and year calendar in the colours of what was trained, every past workout, back-filling and editing.
-- **Progress:** every logged exercise with its trend (tap for its graphs), and sets per week for push, pull, legs and other, down to the single muscle.
+- **Progress:** every logged exercise with its trend (tap for its graphs), and sets per week for push, pull, legs and other, down to the single muscle, and cardio time per week down to the single exercise.
 - **Exercises:** about 170 built-in exercises plus your own, each with graphs, all-time records and session history.
 - **Me:** body weight, height, age, your gyms, backup and restore.
 - **Colours:** each exercise has one main muscle, and the muscle's category gives the colour (`js/library.js`, changeable per category under Me). Each gym has one of five shades. A graph line is the exercise's colour in the gym's shade (`js/colors.js`).
