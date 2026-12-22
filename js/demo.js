@@ -1,6 +1,6 @@
 // Made-up training history for previewing the graphs. Loaded only on request from the Me tab.
 import { slug } from './library.js';
-import { DAY, dayKey, uid } from './util.js';
+import { DAY, dayKey } from './util.js';
 
 export function makeDemo(now = Date.now()) {
   let seed = 11;
@@ -15,7 +15,7 @@ export function makeDemo(now = Date.now()) {
   const measurements = [];
   const bwOn = d => 74 + 6 * prog(d) + Math.sin(d / 40) * 0.5;
   for (let d = 0; d <= days; d += 3 + Math.floor(rnd() * 3)) {
-    const m = { id: uid() + d, date: dayKey(t0.getTime() + d * DAY), kg: +(bwOn(d) + jit(0.5)).toFixed(1) };
+    const m = { id: 'demo-m' + d, date: dayKey(t0.getTime() + d * DAY), kg: +(bwOn(d) + jit(0.5)).toFixed(1) };
     if (d % 28 < 4) m.bf = +(17 - 3 * prog(d) + jit(0.4)).toFixed(1);
     measurements.push(m);
   }
@@ -75,6 +75,6 @@ export function makeDemo(now = Date.now()) {
   });
   return {
     app: 'gym', schema: 1, exportedAt: new Date(now).toISOString(),
-    data: { exercises: [], workouts, routines, measurements, gyms: [{ id: 'demo-g1', name: 'City gym', shade: 0 }, { id: 'demo-g2', name: 'Campus gym', shade: 2 }], profile: { birth: '2001-03-14', heightCm: 182 }, settings: { range: '1Y' }, meta: { demo: true } },
+    data: { exercises: [], workouts, routines, measurements, gyms: [{ id: 'demo-g1', name: 'City gym', shade: 0 }, { id: 'demo-g2', name: 'Campus gym', shade: 2 }], profile: { birth: '2001-03-14', heightCm: 182 }, settings: { range: '1Y' }, meta: { demo: 2 } },
   };
 }

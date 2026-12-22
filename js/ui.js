@@ -13,7 +13,7 @@ export function refresh() {
 }
 
 /**
- * Slide a full-screen page in. build(page) returns { title, actions, body, foot, backIcon }.
+ * Slide a full-screen page in. build(page) returns { title, actions, sub, body, foot, backIcon }. `sub` stays put below the header while the body scrolls.
  * Pages are tied to browser history so the iOS back-swipe closes them.
  */
 export function pushPage(build, opts = {}) {
@@ -28,6 +28,7 @@ export function pushPage(build, opts = {}) {
         h('button', { class: 'icon-btn', 'aria-label': 'Back', onclick: () => back() }, icon(v.backIcon || 'back')),
         h('div', { class: 'page-title' }, v.title || ''),
         h('div', { class: 'page-actions' }, v.actions || [])),
+      v.sub ? h('div', { class: 'page-sub' }, v.sub) : null,
       page.scroller,
       v.foot ? h('div', { class: 'page-foot' }, v.foot) : null].filter(Boolean));
     page.scroller.scrollTop = keep;
@@ -115,13 +116,16 @@ export function confirmBox({ title, text, ok = 'OK', cancel = 'Cancel', danger =
 }
 
 let toastTimer = 0;
-export function toast(msg, ms = 2600) {
+export const hideToast = () => document.getElementById('toast')?.classList.remove('in');
+/** action: { label, onClick } adds a button, e.g. "Undo". */
+export function toast(msg, ms = 2600, action = null) {
   let el = document.getElementById('toast');
   if (!el) { el = h('div', { id: 'toast', role: 'status' }); document.body.append(el); }
-  el.textContent = msg;
+  el.replaceChildren(...[h('span', null, msg), action && h('button', { onclick: () => { hideToast(); action.onClick(); } }, action.label)].filter(Boolean));
+  el.classList.toggle('act', !!action);
   el.classList.add('in');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('in'), ms);
+  toastTimer = setTimeout(hideToast, ms);
 }
 
 // ---- controls ----

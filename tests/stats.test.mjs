@@ -47,7 +47,7 @@ assert.deepEqual(ps[1].prs.get(0), ['rm', 'wt']);
 const r = st.records(B);
 near(r.top.v, 102.5); assert.equal(r.top.set.reps, 5); near(r.setVol.v, 1080); near(r.sessVol.v, 102.5 * 5 + 1080);
 const rb = st.repBest(B);
-near(rb[1].ext, 102.5); near(rb[5].ext, 102.5); near(rb[6].ext, 90); near(rb[12].ext, 90);
+assert.equal(rb[1], null, 'a set counts only at its own reps'); near(rb[4].ext, 100); near(rb[5].ext, 102.5); assert.equal(rb[6], null); near(rb[12].ext, 90);
 // prev sets
 assert.equal(st.prevSets(B, now, null).sets.length, 1); assert.equal(st.prevSets(B, day(10), null).sets.length, 2);
 assert.equal(st.prevSets(B, now, 'w3').sets.length, 2);
@@ -76,7 +76,7 @@ assert.deepEqual(st.prevSets(B, now, null, 'g1'), { sets: S.workouts[2].exercise
 assert.deepEqual(st.prevSets(B, now, null, 'g2'), { sets: S.workouts[3].exercises[0].sets, other: false });
 assert.equal(st.prevSets(B, now, null, null).other, true, 'falls back to another gym');
 near(st.records(B, 'g1').top.v, 100); near(st.records(B, 'g2').top.v, 102.5); near(st.records(B).top.v, 102.5);
-near(st.repBest(B, 'g2')[7].ext, 95); assert.equal(st.repBest(B, 'g2')[8].ext, 90); near(st.repBest(B, 'g1')[5].ext, 100); assert.equal(st.repBest(B, 'g1')[6], null);
+near(st.repBest(B, 'g2')[7].ext, 95); assert.equal(st.repBest(B, 'g2')[8], null); near(st.repBest(B, 'g1')[5].ext, 100); assert.equal(st.repBest(B, 'g1')[6], null);
 // live PR at g1 compares with g1 only: 102.5 is a record there although g2 already has it
 assert.deepEqual(st.livePRs(S.exercises.find(e => e.id === B), [{ t: 'n', kg: 102.5, reps: 5, done: true }], 80, 'g1').get(0), ['rm', 'wt', 'vol']);
 assert.equal(st.livePRs(S.exercises.find(e => e.id === B), [{ t: 'n', kg: 102.5, reps: 5, done: true }], 80, 'g2').size, 0);
@@ -91,6 +91,15 @@ assert.equal(sumBy('chest'), 2 + 2 + 1 + 1, 'bench working sets, warm-up left ou
 assert.equal(gsw.reduce((a, b) => a + b.total, 0), 8);
 assert.equal(shade('green', 0), PALETTE.green[2]); assert.equal(shade('green', 2), PALETTE.green[0]); assert.equal(shade('green', -2), PALETTE.green[4]); assert.equal(shade(undefined, 1).length, 7);
 S.gyms = [];
+
+// ---- supersets and progress ----
+const A = n => ({ exId: n, sets: [{ done: true }, { done: false }] }), [a, b2, c2, d2] = ['a', 'b', 'c', 'd'].map(A), list = [a, b2, c2, d2];
+st.joinSuperset(list, a, [d2], 's1'); assert.deepEqual(list.map(x => x.exId), ['a', 'd', 'b', 'c']);
+const fresh = A('e'); st.joinSuperset(list, a, [fresh], 's2'); assert.deepEqual(list.map(x => x.exId), ['a', 'd', 'e', 'b', 'c']); assert.equal(fresh.ss, 's1');
+assert.deepEqual(st.blocks(list).map(b => b.items.length), [3, 1, 1]);
+st.joinSuperset(list, c2, [d2], 's3'); assert.deepEqual(st.blocks(list).map(b => b.items.map(x => x.exId).join('')), ['ae', 'b', 'cd']);
+list.splice(list.indexOf(d2), 1); st.tidySupersets(list); assert.equal(c2.ss, undefined, 'a superset of one is dissolved');
+assert.equal(st.progress({ exercises: list }).n, 8); assert.equal(st.progress({ exercises: list }).done, 4);
 
 // demo data sanity
 const demo = makeDemo(now);

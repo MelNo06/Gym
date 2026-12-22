@@ -137,6 +137,45 @@ export function liveStats(draft, bw) {
   }
   return st;
 }
+/** How far a running workout is: ticked and planned sets, in total and per exercise. */
+export function progress(draft) {
+  const parts = draft.exercises.map(we => ({ we, n: we.sets.length, done: we.sets.filter(s => s.done).length })).filter(p => p.n);
+  return { parts, n: parts.reduce((a, p) => a + p.n, 0), done: parts.reduce((a, p) => a + p.done, 0) };
+}
+
+// ---- supersets ----
+// Exercises of one superset carry the same `ss` id and stand directly after one another.
+/** Consecutive exercises as blocks: [{ ss, items: [we, ...] }]. A block without `ss` is a single exercise. */
+export function blocks(exercises) {
+  const out = [];
+  for (const we of exercises) {
+    const last = out.at(-1);
+    if (we.ss && last?.ss === we.ss) last.items.push(we); else out.push({ ss: we.ss || null, items: [we] });
+  }
+  return out;
+}
+/** Remove superset ids that no longer connect anything. Works on the list in place. */
+export function tidySupersets(exercises) {
+  const seen = new Set();
+  for (const b of blocks(exercises)) {
+    if (!b.ss) continue;
+    if (b.items.length < 2 || seen.has(b.ss)) b.items.forEach(we => { delete we.ss; });
+    seen.add(b.ss);
+  }
+  return exercises;
+}
+/** Put `others` directly behind the superset (or single exercise) that `we` belongs to, and join them. */
+export function joinSuperset(exercises, we, others, id) {
+  const ss = we.ss || id;
+  for (const o of others) { const i = exercises.indexOf(o); if (i >= 0) exercises.splice(i, 1); }
+  we.ss = ss;
+  let at = exercises.indexOf(we);
+  while (exercises[at + 1]?.ss === ss) at++;
+  others.forEach(o => { o.ss = ss; });
+  exercises.splice(at + 1, 0, ...others);
+  return tidySupersets(exercises);
+}
+
 /**
  * Raw sets of the most recent earlier session of an exercise (warm-ups included).
  * Prefers a session at the same gym; `other` is true when it had to fall back to another gym.
@@ -187,16 +226,19 @@ export function records(exId, gym) {
 }
 
 export const MAX_REPS = 20;
-/** Heaviest weight done for at least r reps (r = 1..20), optionally for one gym. Index 0 is unused. */
+/**
+ * Heaviest weight done for exactly r reps (r = 1..20), optionally for one gym. Index 0 is unused.
+ * A set only counts at its own rep count: 100 kg × 5 says nothing about 1-4 reps. 7.5 reps count as 7.
+ */
 export function repBest(exId, gym, from = -Infinity, to = Infinity) {
   const best = new Array(MAX_REPS + 1).fill(null);
   for (const s of sessionsAt(exId, gym)) {
     if (s.t < from || s.t >= to) continue;
     for (const c of s.sets) {
       if (!c.reps || c.ext == null) continue;
-      for (let r = 1; r <= Math.min(Math.floor(c.reps), MAX_REPS); r++) {
-        if (!best[r] || c.ext > best[r].ext) best[r] = { ext: c.ext, reps: c.reps, t: s.t };
-      }
+      const r = Math.floor(c.reps);
+      if (r < 1 || r > MAX_REPS) continue;
+      if (!best[r] || c.ext > best[r].ext) best[r] = { ext: c.ext, reps: c.reps, t: s.t };
     }
   }
   return best;

@@ -3,7 +3,7 @@ import { h, icon, uid } from '../util.js';
 import { S, save, TYPES, EQUIP, groupById } from '../store.js';
 import { shade } from '../colors.js';
 import { exDot } from './common.js';
-import { sessionsOf } from '../stats.js';
+import { sessionsOf, tidySupersets } from '../stats.js';
 import { pushPage, back, toast, confirmBox, field, select, chip, cap } from '../ui.js';
 
 export const visibleExercises = () => S.exercises.filter(e => !e.archived);
@@ -83,6 +83,24 @@ const TYPE_HELP = {
   dist: 'Distance and time, for example running.',
 };
 
+/** Ask, then delete an exercise. Logged sets are kept. Resolves to false when the user keeps it. */
+export async function deleteExercise(ex) {
+  const used = sessionsOf(ex.id).length > 0 || !!S.active?.exercises.some(we => we.exId === ex.id);
+  if (!await confirmBox({
+    title: `Delete “${ex.name}”?`, danger: true, ok: 'Delete exercise',
+    text: used ? 'It disappears from the exercise list. Workouts where you logged it keep their sets.' : null,
+  })) return false;
+  const i = S.exercises.findIndex(e => e.id === ex.id);
+  if (used) S.exercises[i] = { ...S.exercises[i], archived: true };
+  else {
+    S.exercises.splice(i, 1);
+    if (ex.builtin) { S.meta.removedBuiltin = [...(S.meta.removedBuiltin || []), ex.id]; save('meta'); }
+  }
+  for (const r of S.routines) r.exercises = tidySupersets(r.exercises.filter(we => we.exId !== ex.id));
+  save('exercises', 'routines');
+  return true;
+}
+
 export function openExerciseForm(ex, { name = '', onSaved } = {}) {
   const isNew = !ex, used = !!ex && sessionsOf(ex.id).length > 0;
   const d = ex ? { ...ex } : { id: 'x-' + uid(), name, type: 'weight', equip: 'barbell', group: null, notes: '', builtin: false };
@@ -100,23 +118,7 @@ export function openExerciseForm(ex, { name = '', onSaved } = {}) {
       await back();
       onSaved?.(d);
     };
-    const remove = async () => {
-      const ok = await confirmBox({
-        title: `Delete “${d.name}”?`, danger: true, ok: 'Delete exercise',
-        text: used ? 'It disappears from the exercise list. Workouts where you logged it keep their sets.' : null,
-      });
-      if (!ok) return;
-      const i = S.exercises.findIndex(e => e.id === d.id);
-      if (used) S.exercises[i] = { ...S.exercises[i], archived: true };
-      else {
-        S.exercises.splice(i, 1);
-        if (d.builtin) { S.meta.removedBuiltin = [...(S.meta.removedBuiltin || []), d.id]; save('meta'); }
-      }
-      for (const r of S.routines) r.exercises = r.exercises.filter(we => we.exId !== d.id);
-      save('exercises', 'routines');
-      await back(2);
-      toast('Exercise deleted');
-    };
+    const remove = async () => { if (await deleteExercise(ex)) { await back(2); toast('Exercise deleted'); } };
     return {
       title: isNew ? 'New exercise' : 'Edit exercise', backIcon: 'close',
       actions: h('button', { class: 'btn-pill', onclick: save_ }, 'Save'),

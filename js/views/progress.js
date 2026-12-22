@@ -4,11 +4,12 @@ import { h, icon, num, fmtDate, signed, weekStart, MON, DAY } from '../util.js';
 import { S, exColor, exById, groupById } from '../store.js';
 import { shade, NEUTRAL } from '../colors.js';
 import { sessionsOf, primarySeries, trend, rangeFrom, RANGE_TEXT, groupSets } from '../stats.js';
-import { empty, segmented } from '../ui.js';
+import { empty, segmented, toast } from '../ui.js';
 import { barChart, catBars, spark } from '../charts.js';
 import { rangeControl, chartCard, deltaChip, exDot } from './common.js';
 import { openExercise } from './exercise.js';
-import { openExerciseForm, visibleExercises, matches, muscleChips, exSub, inGroup } from './picker.js';
+import { swipeable } from '../swipe.js';
+import { openExerciseForm, deleteExercise, visibleExercises, matches, muscleChips, exSub, inGroup } from './picker.js';
 
 let pview = 'exercises', pq = '';
 
@@ -126,11 +127,11 @@ export function exercisesTab(rerender) {
     const all = visibleExercises().filter(e => inGroup(e, group) && matches(e, q));
     const row = ex => {
       const ss = sessionsOf(ex.id);
-      return h('button', { class: 'list-row', onclick: () => openExercise(ex.id) },
+      return swipeable(h('button', { class: 'list-row', onclick: () => openExercise(ex.id) },
         exDot(ex),
         h('span', { class: 'row-main' }, h('b', null, ex.name), h('small', null, exSub(ex) + (ex.builtin ? '' : ' · yours'))),
         ss.length ? h('span', { class: 'row-side' }, h('b', null, ss.length), h('small', null, fmtDate(ss.at(-1).t))) : null,
-        icon('right', 16));
+        icon('right', 16)), async () => { if (!await deleteExercise(ex)) return false; paint(); toast('Exercise deleted'); });
     };
     const kids = [];
     if (!q.trim() && !group) {

@@ -3,7 +3,7 @@ import { LIBRARY, DEFAULT_GROUPS, toGroup } from './library.js';
 import { shade } from './colors.js';
 import { dayKey, parseDay } from './util.js';
 
-export const APP_VERSION = '1.3.2';
+export const APP_VERSION = '1.4.0';
 const DB = 'gym', STORE = 'kv', SCHEMA = 2;
 const KEYS = ['exercises', 'workouts', 'routines', 'measurements', 'gyms', 'groups', 'profile', 'settings', 'active', 'meta'];
 
@@ -27,40 +27,103 @@ export const S = blank();
 /** Bumped on every data change; derived caches compare against it. */
 export const rev = { n: 0 };
 
-// ---- IndexedDB (falls back to localStorage if unavailable) ----
+// ---- persistence ----
+// Every key is kept twice on the phone: in IndexedDB and as a copy in localStorage, each with the time it
+// was written. iOS can cut the database connection while the app is in the background, after which writes
+// fail without the app noticing. So each write is timed, retried on a fresh connection, and mirrored first
+// (the mirror is synchronous, so it also survives the app being closed the same moment). At start-up the
+// newer of the two copies wins.
 let db = null;
+const stamps = {}, unsaved = new Set();
+/** What Me > Backup reports: when data was last written, and whether each of the two copies worked. */
+export const health = { at: null, idb: true, mirror: true };
+let onFail = () => {};
+export const onSaveFail = fn => { onFail = fn; };
+
+const within = (p, ms) => new Promise((res, rej) => {
+  const t = setTimeout(() => rej(new Error('storage timeout')), ms);
+  p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); });
+});
 const openDB = () => new Promise((res, rej) => {
   const r = indexedDB.open(DB, 1);
   r.onupgradeneeded = () => r.result.createObjectStore(STORE);
-  r.onsuccess = () => res(r.result);
+  r.onsuccess = () => { const d = r.result; d.onclose = () => { if (db === d) db = null; }; res(d); };
   r.onerror = () => rej(r.error);
 });
-const idbGet = key => new Promise((res, rej) => {
-  const r = db.transaction(STORE).objectStore(STORE).get(key);
-  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-});
-const idbPut = (key, val) => new Promise((res, rej) => {
-  const tx = db.transaction(STORE, 'readwrite');
-  tx.objectStore(STORE).put(val, key);
-  tx.oncomplete = res; tx.onerror = () => rej(tx.error);
-});
-async function read(key) {
-  if (db) return idbGet(key);
-  try { return JSON.parse(localStorage.getItem('gym:' + key)); } catch { return undefined; }
+async function connect() {
+  if (!db) db = await within(openDB(), 2500);
+  return db;
 }
-function write(key) {
-  const val = S[key];
-  if (db) return idbPut(key, val).catch(e => console.error('save failed', key, e));
-  try { localStorage.setItem('gym:' + key, JSON.stringify(val)); } catch (e) { console.error(e); }
+const drop = () => { try { db?.close(); } catch { /* already gone */ } db = null; };
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+/** Run a transaction, reconnecting when the connection turns out to be dead. */
+async function withDB(run) {
+  let err;
+  for (let i = 0; i < 3; i++) {
+    try { if (i) await pause(150 * i); return await within(run(await connect()), 4000); } catch (e) { err = e; drop(); }
+  }
+  throw err;
+}
+const idbRead = key => withDB(d => new Promise((res, rej) => {
+  const st = d.transaction(STORE).objectStore(STORE), v = st.get(key), t = st.get(key + '@');
+  t.onsuccess = () => res(v.result === undefined ? null : { v: v.result, t: t.result || 0 });
+  v.onerror = t.onerror = () => rej(v.error || t.error);
+}));
+const idbWrite = key => withDB(d => new Promise((res, rej) => {
+  const tx = d.transaction(STORE, 'readwrite'), st = tx.objectStore(STORE);
+  st.put(S[key], key); st.put(stamps[key], key + '@');
+  tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error || new Error('aborted'));
+}));
+function mirrorRead(key) {
+  try {
+    const m = JSON.parse(localStorage.getItem('gym2:' + key));
+    if (m) return m;
+    const old = localStorage.getItem('gym:' + key);          // up to 1.3.2, used when IndexedDB did not open
+    return old == null ? null : { v: JSON.parse(old), t: 0 };
+  } catch { return null; }
+}
+function mirrorWrite(key) {
+  try { localStorage.setItem('gym2:' + key, JSON.stringify({ t: stamps[key], v: S[key] })); return true; } catch {
+    try { localStorage.removeItem('gym2:' + key); } catch { /* no localStorage at all */ }
+    return false;
+  }
+}
+async function write(key) {
+  stamps[key] = Math.max(Date.now(), (stamps[key] || 0) + 1);
+  const copy = health.mirror = mirrorWrite(key);
+  if (copy) health.at = Date.now();
+  unsaved.add(key);
+  try {
+    await idbWrite(key);
+    unsaved.delete(key); health.idb = true; health.at = Date.now();
+  } catch (e) {
+    console.error('save failed', key, e);
+    health.idb = false;
+    if (!copy) onFail();
+  }
+}
+/** Called when the app comes back to the front: checks the connection and repeats writes that did not get through. */
+export async function wakeStorage() {
+  try { await idbRead('meta'); } catch { return; }
+  for (const k of [...unsaved]) await write(k);
 }
 
 export async function init() {
-  try { db = await openDB(); } catch (e) { console.warn('IndexedDB unavailable, using localStorage', e); }
+  const behind = [];
+  let idbOk = true;
   for (const k of KEYS) {
-    const v = await read(k);
-    if (v != null) S[k] = v;
+    let a = null;
+    if (idbOk) try { a = await idbRead(k); } catch (e) { idbOk = health.idb = false; console.warn('IndexedDB unavailable, using the copy', e); }
+    const b = mirrorRead(k), use = b && (!a || b.t > a.t) ? b : a;
+    if (!use) continue;
+    if (use.v != null) S[k] = use.v;
+    stamps[k] = use.t;
+    if (use === b ? idbOk : !b) behind.push(k);              // bring the other copy up to date
   }
+  health.at = Math.max(0, ...Object.values(stamps)) || null;
   normalize();
+  for (const k of behind) write(k);
 }
 
 function normalize() {
@@ -166,6 +229,18 @@ export function wipe() {
   Object.assign(S, blank());
   normalize();
   for (const k of KEYS) write(k);
+}
+
+/** Takes out what the demo put in and keeps everything the user logged next to it. */
+export function removeDemo() {
+  const mine = x => !String(x.id).startsWith('demo');
+  S.workouts = S.workouts.filter(mine); S.routines = S.routines.filter(mine); S.gyms = S.gyms.filter(mine);
+  // Demo weigh-ins carry a demo id since 1.4. Before that they looked like real ones, so all of them go.
+  S.measurements = S.meta.demo === true ? [] : S.measurements.filter(mine);
+  if (S.profile.birth === '2001-03-14') S.profile = {};
+  for (const w of [...S.workouts, S.active].filter(Boolean)) if (String(w.gymId).startsWith('demo')) w.gymId = null;
+  delete S.meta.demo;
+  save(...KEYS);
 }
 
 /** One row per logged set, for analysis in Python or a spreadsheet. */

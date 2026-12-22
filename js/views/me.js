@@ -1,12 +1,13 @@
 // Me tab: measurements, backup, settings.
-import { h, icon, uid, num, fmtDate, dayKey, parseDay, parseNum, DAY } from '../util.js';
-import { S, save, exportData, importData, wipe, toCSV, storageInfo, gymById, APP_VERSION } from '../store.js';
+import { h, icon, uid, num, fmtDate, fmtTime, dayKey, parseDay, parseNum, DAY } from '../util.js';
+import { S, save, exportData, importData, wipe, removeDemo, toCSV, storageInfo, health, gymById, APP_VERSION } from '../store.js';
 import { COLOR_KEYS, SHADES, shade, shadeName } from '../colors.js';
 import { trend, rangeFrom, csvRow } from '../stats.js';
 import { sheet, confirmBox, toast, field, refresh } from '../ui.js';
 import { xyChart, C } from '../charts.js';
 import { chartCard, rangeControl, perMonth, gymDot } from './common.js';
 import { tile } from './editor.js';
+import { swipeable } from '../swipe.js';
 
 const latest = key => S.measurements.slice().reverse().find(m => m[key] != null);
 export function ageFrom(birth, now = Date.now()) {
@@ -48,6 +49,11 @@ export function weightCard() {
   });
 }
 
+async function deleteMeasure(m) {
+  if (!await confirmBox({ title: 'Delete this weigh-in?', text: `${num(m.kg, 1)} kg on ${fmtDate(parseDay(m.date), { year: true })}`, ok: 'Delete weigh-in', danger: true })) return false;
+  S.measurements = S.measurements.filter(x => x.id !== m.id); save('measurements'); refresh(); toast('Weigh-in deleted');
+}
+
 function measureSheet(m) {
   const isNew = !m;
   const dateIn = h('input', { type: 'date', value: m?.date || dayKey(Date.now()), max: dayKey(Date.now()) });
@@ -67,7 +73,7 @@ function measureSheet(m) {
         save('measurements'); close(); refresh();
       },
     }, 'Save'),
-    isNew ? null : h('button', { class: 'btn btn-ghost danger', onclick: () => { S.measurements = S.measurements.filter(x => x.id !== m.id); save('measurements'); close(); refresh(); } }, 'Delete entry'),
+    isNew ? null : h('button', { class: 'btn btn-ghost danger', onclick: () => { close(); deleteMeasure(m); } }, 'Delete entry'),
   ], { title: isNew ? 'Log weight' : 'Edit entry' });
 }
 
@@ -118,15 +124,19 @@ function gymSheet(g) {
     }, `Tag the ${untagged} workout${untagged === 1 ? '' : 's'} without a gym`) : null,
     isNew ? null : h('button', {
       class: 'btn btn-ghost danger', onclick: async () => {
-        close();
-        if (!await confirmBox({ title: `Delete ${g.name}?`, text: here ? `The ${here} workout${here === 1 ? '' : 's'} logged there are kept and no longer have a gym.` : null, ok: 'Delete gym', danger: true })) return;
-        S.gyms.splice(S.gyms.indexOf(g), 1);
-        for (const w of S.workouts) if (w.gymId === g.id) w.gymId = null;
-        if (S.active?.gymId === g.id) { S.active.gymId = null; save('active'); }
-        save('gyms', 'workouts'); refresh(); toast('Gym deleted');
+        close(); await deleteGym(g);
       },
     }, 'Delete gym'),
   ], { title: isNew ? 'Add gym' : 'Edit gym' });
+}
+/** Resolves to false when the user keeps the gym. */
+async function deleteGym(g) {
+  const here = S.workouts.filter(w => w.gymId === g.id).length;
+  if (!await confirmBox({ title: `Delete ${g.name}?`, text: here ? `The ${here} workout${here === 1 ? '' : 's'} logged there are kept and no longer have a gym.` : null, ok: 'Delete gym', danger: true })) return false;
+  S.gyms.splice(S.gyms.indexOf(g), 1);
+  for (const w of S.workouts) if (w.gymId === g.id) w.gymId = null;
+  if (S.active?.gymId === g.id) { S.active.gymId = null; save('active'); }
+  save('gyms', 'workouts'); refresh(); toast('Gym deleted');
 }
 
 function groupSheet(g) {
@@ -200,6 +210,10 @@ async function loadDemo() {
   const { makeDemo } = await import('../demo.js');
   importData(makeDemo()); refresh(); toast('Demo data loaded');
 }
+async function dropDemo() {
+  if (!await confirmBox({ title: 'Remove the demo data?', text: 'Workouts, routines, gyms and exercises you added yourself are kept.', ok: 'Remove demo data', danger: true })) return;
+  removeDemo(); refresh(); toast('Demo data removed');
+}
 async function doWipe(text) {
   if (!await confirmBox({ title: 'Delete everything?', text, ok: 'Delete all data', danger: true })) return;
   wipe(); refresh(); toast('All data deleted');
@@ -213,6 +227,13 @@ function displayInfo() {
   probe.remove();
   const installed = navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
   return `${installed ? 'Installed app' : 'Browser'}, window ${window.innerWidth} × ${window.innerHeight}, screen ${screen.width} × ${screen.height}, safe area top ${top} and bottom ${bottom}.`;
+}
+
+/** One plain sentence on whether saving works, so a storage problem is visible before data is missed. */
+function saveState() {
+  const n = S.workouts.length, have = `${n} workout${n === 1 ? '' : 's'} on this phone. `;
+  if (!health.idb && !health.mirror) return have + 'Saving does not work right now. Close the app completely and open it again.';
+  return have + (health.at ? `Last saved ${fmtDate(health.at)} at ${fmtTime(health.at)}` : 'Nothing saved yet') + (health.idb && health.mirror ? ', in two copies.' : ', in one copy only. Close the app completely and open it again.');
 }
 
 let info = null, showAll = false;
@@ -233,9 +254,9 @@ export function meTab(rerender) {
     h('button', { class: 'btn btn-primary', onclick: () => measureSheet(null) }, icon('plus', 18), 'Log weight'),
     S.measurements.length ? [rangeControl(rerender), weightCard() || h('p', { class: 'hint center' }, 'No weigh-ins in this range.')] : h('p', { class: 'hint' }, 'Your body weight is used as load for pull-ups, dips and other bodyweight exercises, so their volume and estimated 1RM depend on it.'),
     entries.length ? h('section', { class: 'card' }, h('h3', null, 'Weigh-ins'),
-      h('div', { class: 'list flush' }, entries.slice(0, showAll ? 1e9 : 6).map(m => h('button', { class: 'list-row', onclick: () => measureSheet(m) },
+      h('div', { class: 'list flush' }, entries.slice(0, showAll ? 1e9 : 6).map(m => swipeable(h('button', { class: 'list-row', onclick: () => measureSheet(m) },
         h('span', { class: 'row-main' }, h('b', null, `${num(m.kg, 1)} kg`), h('small', null, fmtDate(parseDay(m.date), { weekday: true, year: true }))),
-        m.bf != null ? h('span', { class: 'muted' }, `${num(m.bf, 1)} %`) : null))),
+        m.bf != null ? h('span', { class: 'muted' }, `${num(m.bf, 1)} %`) : null), () => deleteMeasure(m)))),
       entries.length > 6 && !showAll ? h('button', { class: 'btn btn-soft', onclick: () => { showAll = true; rerender(); } }, `Show all ${entries.length}`) : null) : null,
 
     h('section', { class: 'card' },
@@ -243,8 +264,8 @@ export function meTab(rerender) {
       S.gyms.length
         ? h('div', { class: 'list flush' }, S.gyms.map(g => {
           const n = S.workouts.filter(w => w.gymId === g.id).length;
-          return h('button', { class: 'list-row', onclick: () => gymSheet(g) }, gymDot(g),
-            h('span', { class: 'row-main' }, h('b', null, g.name), h('small', null, `${shadeName(g.shade)} shade, ${n} workout${n === 1 ? '' : 's'}`)), icon('right', 16));
+          return swipeable(h('button', { class: 'list-row', onclick: () => gymSheet(g) }, gymDot(g),
+            h('span', { class: 'row-main' }, h('b', null, g.name), h('small', null, `${shadeName(g.shade)} shade, ${n} workout${n === 1 ? '' : 's'}`)), icon('right', 16)), () => deleteGym(g));
         }))
         : h('p', { class: 'chart-note' }, 'Add the gyms you train at. You pick the gym when a workout starts. Graphs, previous values and records are then kept per gym, because the same machine can feel heavier or lighter somewhere else.')),
 
@@ -259,7 +280,8 @@ export function meTab(rerender) {
 
     h('section', { class: 'card' }, h('h3', null, 'Backup'),
       h('p', { class: 'chart-note' }, backupAge == null ? 'No backup exported yet.' : backupAge === 0 ? 'Last backup exported today.' : `Last backup exported ${backupAge} day${backupAge === 1 ? '' : 's'} ago.`,
-        ' Your data is stored only on this phone. Removing the app from the Home Screen deletes it.'),
+        ' Your data is stored only on this phone. Removing the app from the Home Screen deletes it, and moving to a new phone may not bring it along, so export a backup first.'),
+      h('p', { class: 'chart-note' }, saveState()),
       h('button', { class: 'btn btn-soft', onclick: doExport }, 'Export backup'),
       h('button', { class: 'btn btn-soft', onclick: doImport }, 'Restore from backup'),
       h('button', { class: 'btn btn-soft', onclick: () => shareFile(`gym-sets-${dayKey(Date.now())}.csv`, toCSV(csvRow), 'text/csv') }, 'Export all sets as CSV'),
@@ -273,7 +295,7 @@ export function meTab(rerender) {
     h('section', { class: 'card' }, h('h3', null, 'Demo data'),
       h('p', { class: 'chart-note' }, S.meta.demo ? 'You are looking at made-up demo data.' : 'Fills the app with 18 months of made-up training so you can see what the graphs look like.'),
       S.meta.demo
-        ? h('button', { class: 'btn btn-soft', onclick: () => doWipe('This removes the demo data and leaves the app empty.') }, 'Remove demo data')
+        ? h('button', { class: 'btn btn-soft', onclick: dropDemo }, 'Remove demo data')
         : h('button', { class: 'btn btn-soft', onclick: loadDemo }, 'Load demo data')),
 
     h('section', { class: 'card' }, h('h3', null, 'App'),

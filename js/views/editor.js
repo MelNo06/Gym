@@ -4,9 +4,10 @@
 //   routine - building a routine (no tick column, values are targets)
 import { h, icon, uid, num, parseNum, fmtClock, big, dayKey, parseDay, pad } from '../util.js';
 import { S, save, flush, exById, bwAt, isBW, gymById, groupById, exColor, SET_TYPES } from '../store.js';
-import { livePRs, liveStats, prevSets, setShort, PR_LABEL } from '../stats.js';
-import { pushPage, back, sheet, actionSheet, confirmBox, toast, refresh, field, topPage } from '../ui.js';
-import { gymDot } from './common.js';
+import { livePRs, liveStats, prevSets, setShort, PR_LABEL, blocks, tidySupersets, joinSuperset } from '../stats.js';
+import { pushPage, back, sheet, actionSheet, confirmBox, toast, hideToast, refresh, field, topPage } from '../ui.js';
+import { swipeable } from '../swipe.js';
+import { gymDot, exDot, progressBar } from './common.js';
 import { openPicker } from './picker.js';
 import { openExercise } from './exercise.js';
 import { openWorkout } from './history.js';
@@ -36,6 +37,7 @@ function readRow(ex, set, rowEl) {
 const valid = (ex, set) =>
   ex.type === 'time' ? set.sec > 0 : ex.type === 'dist' ? set.km > 0 : set.reps > 0 && (ex.type !== 'weight' || set.kg != null);
 const hasValue = s => s.reps != null || s.sec != null || s.km != null || s.kg != null;
+const ssOf = we => (we.ss ? { ss: we.ss } : {});      // superset id, carried along wherever an exercise entry is copied
 const clean = s => {
   const o = { t: s.t || 'n' };
   for (const k of ['kg', 'reps', 'sec', 'km']) if (s[k] != null) o[k] = s[k];
@@ -73,9 +75,9 @@ export async function startWorkout(from) {
   }
   S.active = {
     id: uid(), name: from ? from.name : defaultName(), start: Date.now(), notes: '', routineId: from?.routineId || null, gymId,
-    exercises: from ? from.exercises.filter(we => exById(we.exId)).map(we => ({
-      exId: we.exId, notes: '', sets: (we.sets.length ? we.sets : [{ t: 'n' }]).map(s => ({ t: s.t || 'n', done: false, h: clean(s) })),
-    })) : [],
+    exercises: from ? tidySupersets(from.exercises.filter(we => exById(we.exId)).map(we => ({
+      exId: we.exId, ...ssOf(we), notes: '', sets: (we.sets.length ? we.sets : [{ t: 'n' }]).map(s => ({ t: s.t || 'n', done: false, h: clean(s) })),
+    }))) : [],
   };
   save('active'); flush(); refresh();
   resumeWorkout();
@@ -89,13 +91,13 @@ export function resumeWorkout() {
 export function openEditor(draft, mode, opts = {}) {
   const live = mode === 'active', routine = mode === 'routine';
   const bw = routine ? null : bwAt(draft.start);
-  let dirty = false, durEl = null, volEl = null, setsEl = null, cardsEl = null, timer = 0;
+  let dirty = false, durEl = null, volEl = null, bar = null, cardsEl = null, timer = 0;
 
   const stats = () => {
     if (!live) return;
     const st = liveStats(draft, bw);
     if (volEl) volEl.textContent = big(st.vol) + ' kg';
-    if (setsEl) setsEl.textContent = st.sets;
+    bar?.update();
   };
   const touch = () => {
     if (live) { save('active'); stats(); }
@@ -158,41 +160,105 @@ export function openEditor(draft, mode, opts = {}) {
       check.setAttribute('aria-pressed', String(set.done));
       touch();
       if (live) paintPRs(cardEl, we, ex);
+      if (live && set.done) goNext(we);
     };
     const check = routine ? null : h('button', { class: 'set-check', 'aria-label': 'Set done', 'aria-pressed': String(!!set.done), onclick: toggle }, icon('check', 18));
     el.append(...[
       h('button', { class: 'set-no', 'aria-label': 'Set type', onclick: () => setMenu(we, si, cardEl) }, label),
       routine ? h('span', { class: 'set-prev' }) : h('button', { class: 'set-prev', onclick: fill, 'aria-label': 'Use previous values' }, prevSet ? setShort(ex, prevSet) : '–'),
       ...inputs, check].filter(Boolean));
-    return el;
+    return swipeable(el, () => deleteSet(we, set), { cls: 'swipe-set' });
   }
 
   function paintPRs(cardEl, we, ex) {
     cardEl.querySelectorAll('.pr-line').forEach(n => n.remove());
     for (const [i, cats] of livePRs(ex, we.sets, bw, draft.gymId)) {
       const rowEl = cardEl.querySelector(`.set-row[data-i="${i}"]`);
-      rowEl?.after(h('div', { class: 'pr-line' }, cats.map(c => h('span', { class: 'pr' }, icon('trophy', 13), PR_LABEL[c] + ' record'))));
+      rowEl?.parentNode.after(h('div', { class: 'pr-line' }, cats.map(c => h('span', { class: 'pr' }, icon('trophy', 13), PR_LABEL[c] + ' record'))));
     }
   }
 
   function setMenu(we, si, cardEl) {
-    const set = we.sets[si], ei = draft.exercises.indexOf(we);
+    const set = we.sets[si];
     actionSheet('Set ' + (si + 1), [
       ...Object.entries(SET_TYPES).map(([t, label]) => ({
         label, on: (set.t || 'n') === t,
         hint: t === 'w' ? 'Not counted in volume, records or 1RM' : null,
-        onClick: () => { set.t = t; touch(); rerender(ei); },
+        onClick: () => { set.t = t; touch(); rerender(we); },
       })),
-      { label: 'Delete set', danger: true, onClick: () => { we.sets.splice(si, 1); touch(); rerender(ei); } },
+      { label: 'Delete set', danger: true, onClick: () => deleteSet(we, set) },
     ]);
   }
 
+  // ---- deleting, always with a way back ----
+  function deleteSet(we, set) {
+    const i = we.sets.indexOf(set);
+    if (i < 0) return;
+    we.sets.splice(i, 1); touch(); rerender(we);
+    toast('Set deleted', 5000, { label: 'Undo', onClick: () => { we.sets.splice(Math.min(i, we.sets.length), 0, set); touch(); rerender(we); } });
+  }
+  function deleteExercise(we) {
+    const list = draft.exercises, i = list.indexOf(we), ids = list.map(x => [x, x.ss]);
+    if (i < 0) return;
+    list.splice(i, 1); tidySupersets(list); touch(); page.render();
+    toast(`${exById(we.exId)?.name || 'Exercise'} removed`, 5000, {
+      label: 'Undo', onClick: () => {
+        list.splice(Math.min(i, list.length), 0, we);
+        for (const [x, ss] of ids) if (ss) x.ss = ss;
+        tidySupersets(list); touch(); page.render();
+      },
+    });
+  }
+
+  // ---- supersets ----
+  function chooseSuperset(we) {
+    const others = draft.exercises.filter(x => x !== we && exById(x.exId) && !(we.ss && x.ss === we.ss));
+    const join = list => { joinSuperset(draft.exercises, we, list, uid()); touch(); page.render(); requestAnimationFrame(() => cardOf(we)?.closest('.superset')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); };
+    const fresh = () => openPicker({ multi: true, onPick: ids => join(ids.map(newEntry)) });
+    if (!others.length) return fresh();
+    sheet(close => [
+      h('button', { class: 'action row', onclick: () => { close(); fresh(); } }, icon('plus', 18), h('span', null, 'Another exercise')),
+      h('div', { class: 'sheet-text' }, 'Or one that is already in this ' + (routine ? 'routine' : 'workout')),
+      ...others.map(o => h('button', { class: 'action row', onclick: () => { close(); join([o]); } }, exDot(exById(o.exId)), h('span', null, exById(o.exId).name))),
+    ], { title: `Superset ${exById(we.exId).name} with` });
+  }
+  const leave = we => { const b = blockOf(we), i = draft.exercises.indexOf(we); draft.exercises.splice(i, 1); delete we.ss; draft.exercises.splice(draft.exercises.indexOf(b.items.filter(x => x !== we).at(-1)) + 1, 0, we); tidySupersets(draft.exercises); touch(); page.render(); };
+  const blockOf = we => blocks(draft.exercises).find(b => b.items.includes(we));
+  /** After a tick inside a superset, bring the next open set of the next exercise into view. */
+  function goNext(we) {
+    const b = blockOf(we);
+    if (!b?.ss) return;
+    const i = b.items.indexOf(we);
+    for (let k = 1; k < b.items.length; k++) {
+      const next = b.items[(i + k) % b.items.length], si = next.sets.findIndex(x => !x.done);
+      if (si < 0) continue;
+      const el = cardOf(next)?.querySelector(`.set-row[data-i="${si}"]`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.remove('next'); void el.offsetWidth; el.classList.add('next');
+      return;
+    }
+  }
+
   // ---- one exercise card ----
-  function card(we, ei) {
+  const cardOf = we => [...cardsEl.querySelectorAll('.ex-card')].find(c => c._we === we);
+  const item = we => swipeable(card(we), () => deleteExercise(we), { cls: 'swipe-card', skip: '.grip' });
+  /** Everything between two gaps: one exercise, or a superset with its cards joined under one label. */
+  function blockEl(b) {
+    if (!b.ss) return item(b.items[0]);
+    const menu = () => actionSheet('Superset', [
+      { label: 'Add another exercise', onClick: () => chooseSuperset(b.items.at(-1)) },
+      { label: 'Split up the superset', hint: 'The exercises stay in the workout', onClick: () => { b.items.forEach(we => { delete we.ss; }); touch(); page.render(); } },
+    ]);
+    return h('div', { class: 'superset' },
+      h('div', { class: 'ss-head' }, h('span', { class: 'ss-tag' }, icon('link', 15), 'Superset'), h('button', { class: 'icon-btn', 'aria-label': 'Superset options', onclick: menu }, icon('more', 20))),
+      b.items.map(item));
+  }
+  function card(we) {
     const ex = exById(we.exId);
     if (!ex) {
       const gone = h('section', { class: 'ex-card' }, h('div', { class: 'ex-head' }, h('span', { class: 'muted' }, 'Deleted exercise'),
-        h('button', { class: 'btn-text danger', onclick: () => { draft.exercises.splice(ei, 1); touch(); page.render(); } }, 'Remove')));
+        h('button', { class: 'btn-text danger', onclick: () => deleteExercise(we) }, 'Remove')));
       gone._we = we;
       return gone;
     }
@@ -203,7 +269,7 @@ export function openEditor(draft, mode, opts = {}) {
       h('div', { class: 'ex-head' },
         h('button', { class: 'grip', 'aria-label': 'Drag to reorder', onpointerdown: e => startDrag(e, el) }, icon('grip', 20)),
         h('button', { class: 'ex-name', onclick: () => openExercise(ex.id) }, ex.name),
-        h('button', { class: 'icon-btn', 'aria-label': 'Exercise options', onclick: () => exMenu(we, ei) }, icon('more'))),
+        h('button', { class: 'icon-btn', 'aria-label': 'Exercise options', onclick: () => exMenu(we) }, icon('more'))),
       ex.notes ? h('div', { class: 'ex-pinned' }, ex.notes) : null,
       !routine && bw == null && isBW(ex) ? h('div', { class: 'ex-pinned' }, 'Log your body weight under Me so the volume and 1RM of this exercise include it.') : null,
       h('input', { class: 'ex-note', type: 'text', placeholder: live ? 'Add a note for today' : 'Note', value: we.notes || '', oninput: e => { we.notes = e.target.value; touch(); } }),
@@ -212,7 +278,9 @@ export function openEditor(draft, mode, opts = {}) {
         FIELDS[ex.type].map(([, lab]) => h('span', { class: 'c' }, lab)),
         routine ? null : h('span', { class: 'c' }, icon('check', 14))),
       rowsEl,
-      h('button', { class: 'btn btn-soft', onclick: () => { we.sets.push({ t: 'n', done: false }); touch(); rerender(ei); } }, icon('plus', 16), 'Add set'));
+      h('div', { class: 'card-btns' },
+        h('button', { class: 'btn btn-soft', onclick: () => { we.sets.push({ t: 'n', done: false }); touch(); rerender(we); } }, icon('plus', 16), 'Add set'),
+        we.ss ? null : h('button', { class: 'btn btn-soft quiet', onclick: () => chooseSuperset(we) }, icon('link', 16), 'Superset')));
     we.sets.forEach((_, si) => rowsEl.append(row(ex, we, si, prev, el)));
     el._we = we;
     if (live) paintPRs(el, we, ex);
@@ -222,8 +290,10 @@ export function openEditor(draft, mode, opts = {}) {
   // ---- drag an exercise to a new position ----
   // While dragging, every card collapses to its title so the whole list fits on screen.
   function startDrag(e, el) {
-    if (draft.exercises.length < 2 || cardsEl.classList.contains('sorting')) return;
+    if (cardsEl.children.length < 2 || cardsEl.classList.contains('sorting')) return;
     e.preventDefault();
+    const we = el._we;
+    while (el.parentNode !== cardsEl) el = el.parentNode;        // a superset moves as one block
     document.activeElement?.blur?.();
     const scroller = page.scroller;
     cardsEl.classList.add('sorting'); el.classList.add('dragging');
@@ -246,45 +316,55 @@ export function openEditor(draft, mode, opts = {}) {
     const end = () => {
       cancelAnimationFrame(raf);
       document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
-      const order = [...cardsEl.children].map(c => c._we).filter(Boolean);
+      const order = [...cardsEl.querySelectorAll('.ex-card')].map(c => c._we);
       const moved = order.some((x, i) => x !== draft.exercises[i]);
       if (order.length === draft.exercises.length) draft.exercises.splice(0, draft.exercises.length, ...order);
       if (moved) touch();
       page.render();
-      requestAnimationFrame(() => cardsEl.children[draft.exercises.indexOf(el._we)]?.scrollIntoView({ block: 'center' }));
+      requestAnimationFrame(() => cardOf(we)?.scrollIntoView({ block: 'center' }));
     };
     // Listen on the document: re-inserting the card while it moves releases the grip's pointer capture.
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
     raf = requestAnimationFrame(tick);
   }
-  function rerender(ei) {
-    const old = cardsEl.children[ei], fresh = card(draft.exercises[ei], ei);
-    old ? old.replaceWith(fresh) : cardsEl.append(fresh);
+  function rerender(we) {
+    cardOf(we)?.parentNode.replaceWith(item(we));
     stats();
   }
-  function exMenu(we, ei) {
-    const move = d => { draft.exercises.splice(ei, 1); draft.exercises.splice(ei + d, 0, we); touch(); page.render(); };
+  /** Move one step: inside its superset first, otherwise past the neighbouring block. */
+  function moveTarget(we, d) {
+    const bs = blocks(draft.exercises), bi = bs.findIndex(b => b.items.includes(we)), b = bs[bi], i = b.items.indexOf(we);
+    if (b.items[i + d]) return () => { [b.items[i], b.items[i + d]] = [b.items[i + d], b.items[i]]; return bs; };
+    if (bs[bi + d]) return () => { [bs[bi], bs[bi + d]] = [bs[bi + d], bs[bi]]; return bs; };
+    return null;
+  }
+  function exMenu(we) {
+    const up = moveTarget(we, -1), down = moveTarget(we, 1);
+    const move = f => { draft.exercises.splice(0, draft.exercises.length, ...f().flatMap(b => b.items)); touch(); page.render(); };
     actionSheet(exById(we.exId)?.name || 'Exercise', [
-      ei > 0 && { label: 'Move up', onClick: () => move(-1) },
-      ei < draft.exercises.length - 1 && { label: 'Move down', onClick: () => move(1) },
+      up && { label: 'Move up', onClick: () => move(up) },
+      down && { label: 'Move down', onClick: () => move(down) },
+      { label: we.ss ? 'Add another exercise to the superset' : 'Superset with…', onClick: () => chooseSuperset(we) },
+      we.ss && { label: 'Take out of the superset', onClick: () => leave(we) },
       { label: 'Replace exercise', onClick: () => openPicker({ multi: false, onPick: ([id]) => { we.exId = id; we.sets.forEach(s => { delete s.h; }); touch(); page.render(); } }) },
-      { label: 'Remove exercise', danger: true, onClick: () => { draft.exercises.splice(ei, 1); touch(); page.render(); } },
+      { label: 'Remove exercise', danger: true, onClick: () => deleteExercise(we) },
     ]);
   }
+  /** A fresh entry with as many sets as last time. */
+  function newEntry(id) {
+    const prev = routine ? null : prevSets(id, draft.start, draft.id, draft.gymId)?.sets;
+    return { exId: id, notes: '', sets: prev ? prev.slice(0, 8).map(s => ({ t: s.t || 'n', done: false })) : Array.from({ length: routine ? 3 : 1 }, () => ({ t: 'n', done: false })) };
+  }
   function addExercises(ids) {
-    for (const id of ids) {
-      const prev = routine ? null : prevSets(id, draft.start, draft.id, draft.gymId)?.sets;
-      const sets = prev ? prev.slice(0, 8).map(s => ({ t: s.t || 'n', done: false })) : Array.from({ length: routine ? 3 : 1 }, () => ({ t: 'n', done: false }));
-      draft.exercises.push({ exId: id, notes: '', sets });
-    }
+    draft.exercises.push(...ids.map(newEntry));
     touch(); page.render();
     requestAnimationFrame(() => cardsEl.lastElementChild?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
   // ---- saving ----
-  const doneExercises = () => draft.exercises
-    .map(we => ({ exId: we.exId, notes: (we.notes || '').trim(), sets: we.sets.filter(s => s.done).map(clean) }))
-    .filter(we => we.sets.length && exById(we.exId));
+  const doneExercises = () => tidySupersets(draft.exercises
+    .map(we => ({ exId: we.exId, ...ssOf(we), notes: (we.notes || '').trim(), sets: we.sets.filter(s => s.done).map(clean) }))
+    .filter(we => we.sets.length && exById(we.exId)));
 
   async function finish() {
     document.activeElement?.blur?.();
@@ -313,7 +393,7 @@ export function openEditor(draft, mode, opts = {}) {
           const mins = Math.max(1, Math.round(parseNum(minIn.value) || 1));
           const w = { id: draft.id, name: nameIn.value.trim() || defaultName(draft.start), start: draft.start, end: draft.start + mins * 60000, notes: notesIn.value.trim(), routineId: draft.routineId || null, gymId: draft.gymId || null, exercises: doneExercises() };
           S.workouts.push(w);
-          if (upd?.checked) { rt.exercises = w.exercises.map(we => ({ exId: we.exId, notes: '', sets: we.sets.map(clean) })); save('routines'); }
+          if (upd?.checked) { rt.exercises = w.exercises.map(we => ({ exId: we.exId, ...ssOf(we), notes: '', sets: we.sets.map(clean) })); save('routines'); }
           S.active = null;
           save('workouts', 'active'); flush();
           close(); await back(); openWorkout(w.id); toast('Workout saved');
@@ -336,7 +416,7 @@ export function openEditor(draft, mode, opts = {}) {
     page.guard = null; await back(); toast('Workout saved');
   }
   async function saveRoutine() {
-    const r = { id: draft.id, name: (draft.name || '').trim() || 'Routine', notes: '', exercises: draft.exercises.filter(we => exById(we.exId)).map(we => ({ exId: we.exId, notes: (we.notes || '').trim(), sets: we.sets.map(clean) })) };
+    const r = { id: draft.id, name: (draft.name || '').trim() || 'Routine', notes: '', exercises: tidySupersets(draft.exercises.filter(we => exById(we.exId)).map(we => ({ exId: we.exId, ...ssOf(we), notes: (we.notes || '').trim(), sets: we.sets.map(clean) }))) };
     if (!r.exercises.length) { toast('Add at least one exercise.'); return; }
     const i = S.routines.findIndex(x => x.id === r.id);
     i >= 0 ? (S.routines[i] = r) : S.routines.push(r);
@@ -352,13 +432,12 @@ export function openEditor(draft, mode, opts = {}) {
 
   // ---- page ----
   const page = pushPage(() => {
-    cardsEl = h('div', { class: 'cards' }, draft.exercises.map(card));
+    cardsEl = h('div', { class: 'cards' }, blocks(draft.exercises).map(blockEl));
     const nameIn = h('input', { class: 'title-in', type: 'text', value: draft.name || '', placeholder: routine ? 'Routine name' : 'Workout name', 'aria-label': 'Name', oninput: e => { draft.name = e.target.value; touch(); } });
-    let meta, dateIn, timeIn, minIn;
+    let meta, live_, dateIn, timeIn, minIn;
     if (live) {
-      durEl = h('b'); volEl = h('b'); setsEl = h('b');
-      meta = h('div', { class: 'live-stats' },
-        h('div', null, h('span', null, 'Duration'), durEl), h('div', null, h('span', null, 'Volume'), volEl), h('div', null, h('span', null, 'Sets'), setsEl));
+      durEl = h('b'); volEl = h('b'); bar = progressBar(draft);
+      live_ = [h('div', { class: 'live-line' }, durEl, volEl, bar.count), bar.el];
       durEl.textContent = fmtClock((Date.now() - draft.start) / 1000);
     } else if (!routine) {
       const d = new Date(draft.start);
@@ -390,6 +469,7 @@ export function openEditor(draft, mode, opts = {}) {
       title: live ? 'Workout' : routine ? (opts.isNew ? 'New routine' : 'Edit routine') : (opts.isNew ? 'Log workout' : 'Edit workout'),
       backIcon: live ? 'down' : 'close',
       actions: h('button', { class: 'btn-pill', onclick: live ? finish : routine ? saveRoutine : () => saveEdit(dateIn, timeIn, minIn) }, live ? 'Finish' : 'Save'),
+      sub: live_,
       body,
     };
   }, { manual: true, up: true });
@@ -398,7 +478,7 @@ export function openEditor(draft, mode, opts = {}) {
     activePage = page;
     timer = setInterval(() => { if (durEl) durEl.textContent = fmtClock((Date.now() - draft.start) / 1000); }, 1000);
   }
-  page.onClose = () => { clearInterval(timer); if (activePage === page) activePage = null; flush(); };
+  page.onClose = () => { clearInterval(timer); if (activePage === page) activePage = null; hideToast(); flush(); };
   return page;
 }
 
@@ -407,7 +487,7 @@ export const tile = (label, value, cls = '') => h('div', { class: 'tile ' + cls 
 /** Draft for editing a saved workout, or a blank one on a given day. */
 export function editWorkout(w, dayMs) {
   const draft = w
-    ? { ...w, exercises: w.exercises.map(we => ({ exId: we.exId, notes: we.notes || '', sets: we.sets.map(s => ({ ...s, done: true })) })) }
+    ? { ...w, exercises: w.exercises.map(we => ({ exId: we.exId, ...ssOf(we), notes: we.notes || '', sets: we.sets.map(s => ({ ...s, done: true })) })) }
     : { id: uid(), name: '', start: (dayMs ?? Date.now() - 36e5), end: (dayMs ?? Date.now() - 36e5) + 36e5, notes: '', routineId: null, exercises: [] };
   if (!w && dayMs != null) { draft.start = dayMs + 18 * 36e5; draft.end = draft.start + 36e5; }
   if (!w) draft.gymId = S.gyms.length === 1 ? S.gyms[0].id : gymById(S.settings.lastGym)?.id || null;
@@ -415,7 +495,7 @@ export function editWorkout(w, dayMs) {
 }
 export function editRoutine(r) {
   const draft = r
-    ? { ...r, exercises: r.exercises.map(we => ({ exId: we.exId, notes: we.notes || '', sets: we.sets.map(s => ({ ...s })) })) }
+    ? { ...r, exercises: r.exercises.map(we => ({ exId: we.exId, ...ssOf(we), notes: we.notes || '', sets: we.sets.map(s => ({ ...s })) })) }
     : { id: uid(), name: '', exercises: [] };
   openEditor(draft, 'routine', { isNew: !r });
 }

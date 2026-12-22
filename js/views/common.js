@@ -2,7 +2,7 @@
 import { h, icon, num, signed } from '../util.js';
 import { S, save, exColor, exById, groupById } from '../store.js';
 import { shade, NEUTRAL } from '../colors.js';
-import { calc, setText, PR_LABEL, RANGES } from '../stats.js';
+import { calc, setText, PR_LABEL, RANGES, progress } from '../stats.js';
 import { segmented } from '../ui.js';
 import { mount, legend } from '../charts.js';
 
@@ -30,6 +30,28 @@ export function colorParts(exercises, count = we => we.sets.filter(s => s.t !== 
 }
 /** Thin strip split into the muscle colours of a workout or routine, each as wide as its share of the sets. */
 export const mixBar = parts => (parts.length ? h('div', { class: 'mix', 'aria-hidden': 'true' }, parts.map(p => h('i', { style: { flex: String(p.v), background: p.color } }))) : null);
+
+/**
+ * How far a running workout is: "12 / 20 sets" and a bar with one piece per exercise, as wide as its sets,
+ * that fills in the exercise's colour. update() repaints both.
+ */
+export function progressBar(draft) {
+  const el = h('div', { class: 'prog', role: 'progressbar', 'aria-label': 'Sets done', 'aria-valuemin': 0 }), count = h('span', { class: 'prog-count' });
+  let shape = '', fills = [];
+  const update = () => {
+    const p = progress(draft), key = p.parts.map(x => x.we.exId + x.n).join();
+    if (key !== shape) {
+      shape = key;
+      el.replaceChildren(...p.parts.map(x => h('i', { style: { flex: String(x.n), '--exc': exById(x.we.exId) ? exColor(exById(x.we.exId)) : null } }, h('b'))));
+      fills = [...el.querySelectorAll('b')];
+    }
+    p.parts.forEach((x, i) => { fills[i].style.width = x.done / x.n * 100 + '%'; });
+    count.replaceChildren(h('b', null, `${p.done} / ${p.n}`), ' sets');
+    el.setAttribute('aria-valuemax', p.n); el.setAttribute('aria-valuenow', p.done);
+  };
+  update();
+  return { el, count, update };
+}
 
 export const prChips = cats => (cats || []).map(c => h('span', { class: 'pr' }, icon('trophy', 13), PR_LABEL[c]));
 

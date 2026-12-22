@@ -1,6 +1,6 @@
 // Boot, tab bar, screen wake lock and app updates.
 import { h, icon, fmtClock } from './util.js';
-import { S, init, flush } from './store.js';
+import { S, init, flush, wakeStorage, onSaveFail } from './store.js';
 import { setTabRenderer, toast, topPage } from './ui.js';
 import { workoutTab } from './views/workout.js';
 import { historyTab } from './views/history.js';
@@ -51,7 +51,7 @@ async function syncWake() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') flush();
-  else { syncWake(); navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); }
+  else { wakeStorage(); syncWake(); navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); }
 });
 window.addEventListener('pagehide', flush);
 
@@ -105,6 +105,7 @@ function hideSplash() {
 
 // ---- start ----
 history.replaceState({ depth: 0 }, '');
+onSaveFail(() => toast('This could not be saved on the phone. Keep the app open and export a backup under Me.', 8000));
 setTabRenderer(render);
 init().then(() => {
   document.body.classList.remove('loading');

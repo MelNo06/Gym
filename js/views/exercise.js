@@ -172,7 +172,7 @@ function graphs({ ex, named, groups }, all, rerender) {
   return out;
 }
 
-/** Heaviest weight ever done for at least r reps, r = 1..20, one line per gym. Ignores the time range. */
+/** Heaviest weight ever done for exactly r reps, r = 1..20, one line per gym. Ignores the time range. */
 function repCurve(ex, groups, named) {
   const gs = groups.map(g => {
     const best = repBest(ex.id, g.key);
@@ -182,15 +182,15 @@ function repCurve(ex, groups, named) {
   const reps = [...new Set(gs.flatMap(g => g.pts.map(p => p.x)))].sort((a, b) => a - b);
   return chartCard({
     title: 'Heaviest weight per rep count',
-    sub: 'All time. The heaviest weight you have done for at least this many reps.',
+    sub: 'All time. Each set counts only at the reps you did.',
     legendItems: named ? gs.map(g => ({ label: g.name, color: g.color })) : null,
     height: 210,
     draw: (el, w, H) => xyChart(el, w, H, {
       x0: 1, x1: MAX_REPS, yFmt: v => num(v, 1), label: 'Heaviest weight per rep count',
       xTicks: [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map(r => ({ x: r, label: String(r) })),
-      series: gs.map(g => ({ pts: g.pts, color: g.color })),
+      series: gs.map(g => ({ pts: g.pts, color: g.color, width: 1.25 })),
       scrub: reps.map(r => ({
-        x: r, title: `${r} rep${r > 1 ? 's' : ''} or more`,
+        x: r, title: `${r} rep${r > 1 ? 's' : ''}`,
         rows: gs.filter(g => g.best[r]).map(g => ({ label: named ? g.name : 'Heaviest', value: `${extText(ex, g.best[r].ext)} × ${num(g.best[r].reps)}`, color: g.color })),
         marks: gs.filter(g => g.best[r]).map(g => ({ y: g.best[r].ext, color: g.color })),
       })),
@@ -230,10 +230,10 @@ function recordsView(ex, gym) {
       h('div', { class: 'totals' }, totals.map(([k, v]) => h('div', null, h('b', null, String(v)), h('span', null, k)))),
       h('p', { class: 'chart-note' }, `First logged ${dateFull(r.first)}, last ${dateFull(r.last)}.`)),
     rows.length ? h('section', { class: 'card' }, h('h3', null, 'Heaviest weight per rep count'),
-      h('p', { class: 'chart-note' }, 'Heaviest weight you have done for at least this many reps.'),
+      h('p', { class: 'chart-note' }, 'Each set counts only at the reps you did.'),
       h('table', { class: 'table' },
-        h('thead', null, h('tr', null, h('th', null, 'Reps'), h('th', null, 'Weight'), h('th', null, 'Set'), h('th', null, 'Date'))),
-        h('tbody', null, rows.map(([n, b]) => h('tr', null, h('td', null, `${n}+`), h('td', null, h('b', null, extText(ex, b.ext))), h('td', null, `× ${num(b.reps)}`), h('td', null, dateFull(b.t))))))) : null,
+        h('thead', null, h('tr', null, h('th', null, 'Reps'), h('th', null, 'Weight'), h('th', null, 'Date'))),
+        h('tbody', null, rows.map(([n, b]) => h('tr', null, h('td', null, num(b.reps)), h('td', null, h('b', null, extText(ex, b.ext))), h('td', null, dateFull(b.t))))))) : null,
   ];
 }
 

@@ -9,7 +9,7 @@
   --bg: #000; --s1: #111113; --s2: #1b1b1e; --s3: #28282c; --line: #222226; --line2: #34343a;
   --tx: #f4f2ed; --tx2: #aaa7a1; --tx3: #73716c;
   --chalk: #f4f2ed; --ink: #0a0a0b; --soft: rgba(244, 242, 237, .09);
-  --bad: #f07070;
+  --bad: #f07070; --del: #e5342b;      /* red appears only where something is deleted */
   --r: 18px; --r2: 12px;
   --disp: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --kb: 0px;
@@ -84,6 +84,10 @@ small { font-size: 13px; color: var(--tx3); }
 .action.on { box-shadow: inset 0 0 0 1.5px var(--chalk); }
 #toast { position: absolute; left: 50%; bottom: calc(92px + var(--sb)); z-index: 60; transform: translate(-50%, 20px); max-width: calc(100% - 32px); padding: 11px 18px; border-radius: 14px; background: var(--chalk); color: var(--ink); font-size: 14.5px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; text-align: center; box-shadow: 0 10px 30px rgba(0, 0, 0, .6); }
 #toast.in { opacity: 1; transform: translate(-50%, 0); }
+#toast.act { display: flex; align-items: center; gap: 16px; width: max-content; padding: 4px 6px 4px 18px; }
+#toast.act.in { pointer-events: auto; }
+#toast button { min-height: 40px; padding: 0 14px; border-radius: 11px; background: var(--ink); color: var(--chalk); font-weight: 600; }
+#toast span { overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- controls ---------- */
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; padding: 0 18px; border-radius: 14px; font-weight: 600; font-size: 16px; transition: opacity .12s, transform .12s; }
@@ -92,7 +96,7 @@ small { font-size: 13px; color: var(--tx3); }
 .btn-soft { background: var(--s2); }
 .card .btn-soft { min-height: 46px; }
 .btn-ghost { color: var(--tx2); }
-.btn-danger { background: var(--bad); color: #1d0909; }
+.btn-danger { background: var(--del); color: #fff; }
 .btn-text { font-weight: 600; font-size: 14.5px; }
 .btn:active, .btn-pill:active, .action:active, .tap:active { opacity: .72; transform: scale(.985); }
 .list-row:active { opacity: .6; }
@@ -206,10 +210,20 @@ h3 > .ex-dot { margin-right: 9px; }
 /* ---------- logging ---------- */
 .title-in { font: 600 34px/1.05 var(--disp); background: none; border: 0; padding: 2px 0; min-height: 42px; border-radius: 0; }
 .notes-in { background: none; border: 0; padding: 0; min-height: 26px; color: var(--tx2); border-radius: 0; }
-.live-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 14px 16px; background: var(--s1); border: 1px solid var(--line); border-radius: var(--r); }
-.live-stats > div { display: flex; flex-direction: column; gap: 3px; }
-.live-stats span { font-size: 12px; color: var(--tx3); }
-.live-stats b { font: 600 28px/1 var(--disp); font-variant-numeric: tabular-nums; }
+/* Fixed line under the header of a running workout: time, volume, sets done, and the filling bar. */
+.page-sub { padding: 9px 16px 11px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 9px; }
+.page-head:has(+ .page-sub) { border-bottom: 0; padding-bottom: 2px; }
+.live-line { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; font-variant-numeric: tabular-nums; }
+.live-line b { font: 600 23px/1 var(--disp); font-variant-numeric: tabular-nums; }
+.live-line > :nth-child(2) { color: var(--tx2); }
+.prog-count { text-align: right; font-size: 14px; color: var(--tx2); white-space: nowrap; }
+.prog-count b { font: 600 23px/1 var(--disp); color: var(--tx); }
+.prog { display: flex; gap: 3px; height: 7px; }
+.prog i { min-width: 4px; border-radius: 3.5px; background: var(--s3); overflow: hidden; }
+.prog i b { display: block; height: 100%; width: 0; border-radius: 3.5px; background: var(--exc, var(--chalk)); transition: width .28s cubic-bezier(.2, .8, .2, 1); }
+.running-prog { display: flex; flex-direction: column; gap: 8px; }
+.running-prog .prog-count { text-align: left; }
+.running-prog .prog-count b { font-size: 21px; }
 .cards { display: flex; flex-direction: column; gap: 14px; }
 .cards:empty { display: none; }
 /* An exercise card carries its muscle colour: left edge, name, a faint wash at the top, and its ticked sets. */
@@ -223,8 +237,38 @@ h3 > .ex-dot { margin-right: 9px; }
 .cards.sorting .ex-card { padding: 2px 12px 2px 11px; background: var(--s1); }
 .cards.sorting .ex-card > :not(.ex-head) { display: none; }
 .cards.sorting .ex-head .icon-btn { visibility: hidden; }
-.ex-card.dragging { border-color: var(--chalk); border-left-color: var(--exc, var(--chalk)); background: var(--s3) !important; box-shadow: 0 14px 34px rgba(0, 0, 0, .7); }
-.ex-card.dragging .grip { color: var(--tx); }
+.dragging { z-index: 2; border-radius: var(--r); box-shadow: 0 0 0 1px var(--chalk), 0 14px 34px rgba(0, 0, 0, .7); }
+.dragging .ex-card { background: var(--s3) !important; }
+.dragging .grip { color: var(--tx); }
+.card-btns { display: flex; gap: 8px; }
+.card-btns .btn { min-height: 44px; font-size: 15px; }
+.card-btns .quiet { flex: 0 0 auto; width: auto; padding: 0 14px; background: none; color: var(--tx2); box-shadow: inset 0 0 0 1px var(--line2); }
+
+/* Superset: a frame with its label in the top left corner, the cards inside joined without a gap. */
+.superset { position: relative; scroll-margin-top: 10px; border: 1.5px solid var(--line2); border-radius: calc(var(--r) + 4px); padding: 0 4px 4px; background: var(--s2); }
+.ss-head { display: flex; justify-content: space-between; align-items: center; min-height: 38px; padding: 0 4px 0 11px; }
+.ss-head .icon-btn { height: 34px; }
+.ss-tag { display: inline-flex; align-items: center; gap: 7px; font: 600 18px var(--disp); letter-spacing: .02em; }
+.superset > .swipe:not(:last-child) .ex-card, .superset > .card:not(:last-child) { border-bottom-left-radius: 5px; border-bottom-right-radius: 5px; }
+.superset > .swipe:not(:nth-child(2)) .ex-card, .superset > .card:not(:nth-child(2)) { border-top-left-radius: 5px; border-top-right-radius: 5px; margin-top: 2px; }
+.cards.sorting .ss-head { min-height: 28px; } .cards.sorting .ss-head .icon-btn { visibility: hidden; height: 24px; }
+.set-row.next { animation: next .9s ease-out .25s; }
+@keyframes next { 0%, 60% { background: color-mix(in srgb, var(--exc, var(--chalk)) 24%, transparent); } }
+
+/* ---------- swipe to delete ---------- */
+.swipe { position: relative; touch-action: pan-y; }
+.swipe.moved { overflow: hidden; border-radius: var(--r); }
+.swipe-set.moved { border-radius: 13px; }
+.list .swipe.moved { border-radius: 0; }
+.swipe-del { position: absolute; top: 0; right: 0; bottom: 0; width: 0; overflow: hidden; background: var(--del); color: #fff; font-weight: 600; font-size: 15px; }
+.swipe-del span { position: absolute; top: 50%; right: 0; width: 92px; text-align: center; transform: translateY(-50%); transition: right .18s; }
+.swipe.far .swipe-del span { right: calc(100% - 92px); }
+.swipe-card .swipe-del { border-radius: 0 var(--r) var(--r) 0; }
+.swipe-set .swipe-del { border-radius: 0 13px 13px 0; }
+.swipe.smooth > :first-child { transition: transform .2s cubic-bezier(.2, .8, .2, 1); }
+.swipe.smooth > .swipe-del { transition: width .2s cubic-bezier(.2, .8, .2, 1); }
+.list .swipe:last-child .list-row { border-bottom: 0; }
+.list .swipe:not(:last-child) .list-row { border-bottom: 1px solid var(--line); }
 .ex-name { font: 600 23px/1.15 var(--disp); letter-spacing: .01em; color: var(--exc, var(--tx)); text-align: left; padding: 6px 0; }
 .ex-tint { border-left: 3px solid var(--exc, var(--line2)); padding-left: 14px; }
 .ex-pinned { font-size: 13.5px; color: var(--tx2); background: var(--s2); border-radius: 10px; padding: 8px 12px; white-space: pre-wrap; line-height: 1.45; }

@@ -1,7 +1,8 @@
 // History tab (calendar + list of workouts) and the read-only workout page.
 import { h, icon, uid, big, fmtDate, fmtTime, fmtDur, fmtClock, num, dayKey, weekStart, monthStart, MONTHS, MON, DAY } from '../util.js';
 import { S, save, exById, bwAt, gymById, groupById, exColor, isCardio } from '../store.js';
-import { idx, workoutStats, summarize, setText, streakWeeks } from '../stats.js';
+import { idx, workoutStats, summarize, setText, streakWeeks, blocks } from '../stats.js';
+import { swipeable } from '../swipe.js';
 import { pushPage, back, actionSheet, confirmBox, toast, segmented, empty } from '../ui.js';
 import { setTable, gymDot, exDot, colorParts, mixBar } from './common.js';
 import { tile, editWorkout, startWorkout } from './editor.js';
@@ -28,6 +29,13 @@ const statLine = w => {
     h('span', null, fmtDur(st.dur)), h('span', null, `${big(st.vol)} kg`), h('span', null, `${st.sets} set${st.sets === 1 ? '' : 's'}`),
     st.prs ? h('span', { class: 'pr' }, icon('trophy', 13), `${st.prs} record${st.prs > 1 ? 's' : ''}`) : null);
 };
+
+/** Ask, then delete a workout. Resolves to false when the user keeps it. */
+async function deleteWorkout(w) {
+  if (!await confirmBox({ title: `Delete “${w.name}”?`, text: `${fmtDate(w.start, { weekday: true, year: true })}. Its sets are removed from your statistics and records.`, ok: 'Delete workout', danger: true })) return false;
+  S.workouts.splice(S.workouts.indexOf(w), 1); save('workouts');
+  return true;
+}
 
 export function workoutCard(w) {
   const bw = bwAt(w.start);
@@ -153,7 +161,7 @@ export function historyTab(rerender) {
       const d = new Date(ms), c = count(ms, new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime());
       items.push(h('div', { class: 'list-label' }, `${MONTHS[d.getMonth()]} ${d.getFullYear()}`, h('span', null, `${c} workout${c === 1 ? '' : 's'}`)));
     }
-    items.push(workoutCard(w));
+    items.push(swipeable(workoutCard(w), async () => { if (!await deleteWorkout(w)) return false; rerender(); toast('Workout deleted'); }, { cls: 'swipe-card' }));
   }
 
   return [
@@ -185,14 +193,13 @@ export function openWorkout(id) {
       { label: 'Do this workout again', onClick: () => startWorkout({ name: w.name, exercises: w.exercises, routineId: w.routineId }) },
       {
         label: 'Save as routine', onClick: () => {
-          S.routines.push({ id: uid(), name: w.name, notes: '', exercises: w.exercises.map(we => ({ exId: we.exId, notes: '', sets: we.sets.map(s => ({ ...s })) })) });
+          S.routines.push({ id: uid(), name: w.name, notes: '', exercises: w.exercises.map(we => ({ exId: we.exId, ...(we.ss ? { ss: we.ss } : {}), notes: '', sets: we.sets.map(s => ({ ...s })) })) });
           save('routines'); toast('Routine saved');
         },
       },
       {
         label: 'Delete workout', danger: true, onClick: async () => {
-          if (!await confirmBox({ title: 'Delete this workout?', text: 'Its sets are removed from your statistics and records.', ok: 'Delete workout', danger: true })) return;
-          S.workouts.splice(S.workouts.indexOf(w), 1); save('workouts');
+          if (!await deleteWorkout(w)) return;
           await back(); toast('Workout deleted');
         },
       },
@@ -206,15 +213,16 @@ export function openWorkout(id) {
         mixBar(colorParts(w.exercises)),
         h('div', { class: 'tiles tiles-4' }, tile('Duration', fmtDur(st.dur)), tile('Volume', big(st.vol) + ' kg'), tile('Sets', st.sets), tile('Records', st.prs, st.prs ? 'gold' : '')),
         w.notes ? h('p', { class: 'note' }, w.notes) : null,
-        w.exercises.map((we, ei) => {
-          const ex = exById(we.exId);
-          if (!ex) return null;
-          return h('section', { class: 'card ex-tint', style: { '--exc': groupById(ex.group) ? exColor(ex) : null } },
-            h('button', { class: 'ex-name', onclick: () => openExercise(ex.id) }, ex.name),
-            we.notes ? h('p', { class: 'note' }, we.notes) : null,
-            setTable(ex, we.sets, bw, i => prs?.get(ei + ':' + i)));
-        }),
+        blocks(w.exercises).map(b => (b.ss ? h('div', { class: 'superset' }, h('div', { class: 'ss-head' }, h('span', { class: 'ss-tag' }, icon('link', 15), 'Superset')), b.items.map(one)) : b.items.map(one))),
       ],
     };
+    function one(we) {
+      const ex = exById(we.exId), ei = w.exercises.indexOf(we);
+      if (!ex) return null;
+      return h('section', { class: 'card ex-tint', style: { '--exc': groupById(ex.group) ? exColor(ex) : null } },
+        h('button', { class: 'ex-name', onclick: () => openExercise(ex.id) }, ex.name),
+        we.notes ? h('p', { class: 'note' }, we.notes) : null,
+        setTable(ex, we.sets, bw, i => prs?.get(ei + ':' + i)));
+    }
   });
 }
