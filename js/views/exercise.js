@@ -1,8 +1,8 @@
 // Exercise detail: graphs, all-time records and session history for one lift.
 // Every graph draws one line per gym, in that gym's colour.
 import { h, icon, num, big, fmtDate, fmtClock, fmtDur, signed, DAY } from '../util.js';
-import { S, exById, TYPES, isBW, isCardio, gymById, groupById, exColor } from '../store.js';
-import { sessionsOf, sessionsAt, gymsOf, records, repBest, trend, rangeFrom, RANGE_TEXT, setText, extText, MAX_REPS } from '../stats.js';
+import { S, exById, TYPES, isBW, isCardio, gymById, groupById, exColor, canSplit } from '../store.js';
+import { sessionsOf, sessionsAt, gymsOf, records, repBest, trend, rangeFrom, RANGE_TEXT, setText, setBoth, sideBest, extText, MAX_REPS } from '../stats.js';
 import { pushPage, segmented, empty, cap } from '../ui.js';
 import { xyChart, C } from '../charts.js';
 import { setTable, rangeControl, chartCard, perMonth, deltaChip, gymDot } from './common.js';
@@ -38,7 +38,7 @@ export function openExercise(exId) {
       title: ex.name,
       actions: h('button', { class: 'icon-btn', 'aria-label': 'Edit exercise', onclick: () => openExerciseForm(ex) }, icon('edit', 20)),
       body: [
-        h('div', { class: 'ex-meta' }, [TYPES[ex.type], ex.equip && cap(ex.equip), groupById(ex.group)?.name].filter(Boolean).join(' · ')),
+        h('div', { class: 'ex-meta' }, [TYPES[ex.type], ex.equip && cap(ex.equip), groupById(ex.group)?.name, ex.sides && canSplit(ex) && 'One side at a time'].filter(Boolean).join(' · ')),
         ex.notes ? h('div', { class: 'ex-pinned' }, ex.notes) : null,
         segmented([['graphs', 'Graphs'], ['records', 'Records'], ['history', 'History']], tab, v => { tab = v; page.render(); }),
         chips,
@@ -119,7 +119,7 @@ function graphs({ ex, named, groups }, all, rerender) {
     // ---- 1. heaviest set over time: touch a point to see the reps of every set ----
     const body = isBW(ex);
     const setRows = (s, color) => {
-      const rows = s.sets.slice(0, 6).map((c, i) => ({ label: `Set ${i + 1}`, value: setText(ex, c), color: c === s.top ? color : null }));
+      const rows = s.sets.slice(0, 6).map((c, i) => ({ label: `Set ${i + 1}`, value: setBoth(ex, c), color: c === s.top ? color : null }));
       if (s.sets.length > 6) rows.push({ label: '', value: `and ${s.sets.length - 6} more` });
       return rows;
     };
@@ -167,9 +167,43 @@ function graphs({ ex, named, groups }, all, rerender) {
     if (body && weighted && inR.some(s => s.bwReps)) out.push(repsAtBW());
   }
 
+  if (inR.length) out.push(sideChart(ex, inR, base, named));
+
   // ---- 3. heaviest weight per rep count, all time ----
   if (ex.type === 'weight' || ex.type === 'wbw' || ex.type === 'abw') out.push(repCurve(ex, groups, named));
   return out;
+}
+
+/**
+ * Left and right as two lines, for sessions logged per side. Machines differ between gyms, so with several gyms
+ * in view it shows the one trained at last.
+ */
+function sideChart(ex, inR, base, named) {
+  const both = inR.filter(s => s.sets.some(c => c.l && c.r));
+  if (!both.length) return null;
+  const gym = keyOf(both.at(-1)), at = both.filter(s => keyOf(s) === gym);
+  const lifts = ex.type !== 'bw' && ex.type !== 'time';
+  // One measure for the whole graph: the estimated 1RM where the reps allow it, else the heaviest weight.
+  const key = !lifts ? (ex.type === 'time' ? 'sec' : 'reps') : at.some(s => sideBest(ex, s, 'rm')) ? 'rm' : at.some(s => s.top && s.top.ext !== 0) ? 'ext' : 'reps';
+  const pts = at.map(s => ({ x: s.t, s, v: sideBest(ex, s, key) })).filter(p => p.v);
+  if (!pts.length) return null;
+  const fmt = { rm: kg1, ext: v => extText(ex, v), reps: v => `${num(v)} reps`, sec: fmtClock }[key];
+  const what = { rm: isBW(ex) ? 'Estimated 1RM, total load' : 'Estimated 1RM', ext: 'Heaviest weight', reps: 'Most reps in a set', sec: 'Longest set' }[key];
+  const L = exColor(ex), R = C.c1, gap = v => (Math.abs(v.l - v.r) < 1e-9 ? 'Even' : `${v.l > v.r ? 'Left' : 'Right'} +${fmt(Math.abs(v.l - v.r)).replace(/^\+/, '')}`);
+  return chartCard({
+    title: 'Left and right', value: gap(pts.at(-1).v), sub: `${what} of each side${named ? `, ${gymById(gym)?.name || 'no gym'}` : ''}`, height: 200,
+    legendItems: [{ label: 'Left', color: L }, { label: 'Right', color: R }],
+    draw: (el, w, H) => xyChart(el, w, H, {
+      ...base, yFmt: key === 'sec' ? fmtClock : v => num(v, key === 'ext' ? 1 : 0), clock: key === 'sec', label: 'Left and right',
+      series: [{ pts: pts.map(p => ({ x: p.x, y: p.v.r })), color: R }, { pts: pts.map(p => ({ x: p.x, y: p.v.l })), color: L }],
+      scrub: pts.map(p => ({
+        x: p.x, title: fmtDate(p.x, { weekday: true, year: true }),
+        rows: [{ label: 'Left', value: fmt(p.v.l), color: L }, { label: 'Right', value: fmt(p.v.r), color: R }, { label: 'Ahead', value: gap(p.v) }],
+        marks: [{ y: p.v.r, color: R }, { y: p.v.l, color: L }],
+      })),
+    }),
+    note: 'All other graphs and the records use the weaker side of each set. The total volume counts both sides.',
+  });
 }
 
 /** Heaviest weight ever done for exactly r reps, r = 1..20, one line per gym. Ignores the time range. */

@@ -5,6 +5,7 @@ A personal workout log that runs as a Home Screen web app on the iPhone. It work
 The interface is black, graphite and chalk-white with no hue of its own, so that every colour on screen says what you train: push, pull, legs, other or cardio.
 
 - **Workout:** log sets against your previous session, with set types, supersets, notes, routines and live record badges. Time, volume and sets done stay visible at the top.
+- **One arm or leg at a time:** set per exercise. Left and right get their own weight and reps with one tick for both, and the app alternates the side you start with.
 - **Delete:** swipe a set, exercise, workout, routine, gym or weigh-in from right to left.
 - **History:** month and year calendar in the colours of what was trained, every past workout, back-filling and editing.
 - **Progress:** every logged exercise with its trend (tap for its graphs), and sets per week for push, pull, legs and other, down to the single muscle, and cardio time per week down to the single exercise.
@@ -25,6 +26,7 @@ The Home Screen app stores its data separately from Safari. Removing the icon de
 - **Estimated 1RM:** Epley `w·(1 + r/30)` and Brzycki `w·36/(37 − r)`, from sets of 1–10 reps. The app shows the midpoint and the gap between the two. The gap is not the real uncertainty.
 - **Bodyweight exercises** (pull-ups, dips): load = body weight on that day ± added or assisting weight.
 - **Volume:** sets × reps × load. Warm-up sets are left out of volume, records and 1RM.
+- **Left and right:** a set logged per side stands for its weaker side in graphs, 1RM and records (lower load × (1 + reps/30)). Volume adds up both sides, and it counts as one set.
 - **Trend:** least-squares line through the per-session values in the selected range.
 
 ## Loading screen

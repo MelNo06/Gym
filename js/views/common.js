@@ -3,7 +3,7 @@ import { h, icon, num, signed } from '../util.js';
 import { S, save, exColor, exById, groupById, familyOf, familyColor } from '../store.js';
 import { FAMILIES } from '../library.js';
 import { shade, NEUTRAL } from '../colors.js';
-import { calc, setText, PR_LABEL, RANGES, progress } from '../stats.js';
+import { calc, setBoth, PR_LABEL, RANGES, progress } from '../stats.js';
 import { segmented } from '../ui.js';
 import { mount, legend } from '../charts.js';
 
@@ -69,7 +69,7 @@ export function setTable(ex, rawSets, bw, prFor = () => null) {
     if (!warm) n++;
     return h('div', { class: 'set-line' + (warm ? ' warm' : '') },
       h('span', { class: 'set-tag t-' + c.t }, c.t === 'n' ? n : c.t.toUpperCase()),
-      h('span', { class: 'set-val' }, setText(ex, c)),
+      h('span', { class: 'set-val' }, setBoth(ex, c)),
       h('span', { class: 'set-rm' }, !warm && c.rm ? `1RM ≈ ${num(c.rm.mid, 1)}` : ''),
       h('span', { class: 'set-prs' }, prChips(prFor(i))));
   }));

@@ -3,7 +3,7 @@ import { LIBRARY, FAMILIES, MUSCLES } from './library.js';
 import { shade } from './colors.js';
 import { dayKey, parseDay } from './util.js';
 
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.8.0';
 const DB = 'gym', STORE = 'kv', SCHEMA = 3;
 const KEYS = ['exercises', 'workouts', 'routines', 'measurements', 'gyms', 'profile', 'settings', 'active', 'meta'];
 
@@ -148,6 +148,11 @@ function normalize() {
     for (const e of S.exercises) if (lib.has(e.id) && e.equip === 'machine') e.equip = 'smith machine';
     S.meta.smith = true; dirty.add('exercises').add('meta');
   }
+  if (!S.meta.sides) {                             // 1.8: exercises done one arm or leg at a time
+    const lib = new Set(LIBRARY.filter(e => e.sides).map(e => e.id));
+    for (const e of S.exercises) if (lib.has(e.id) && e.sides == null) e.sides = true;
+    S.meta.sides = true; dirty.add('exercises').add('meta');
+  }
   S.gyms.forEach((g, i) => {                       // 1.2: a gym has a shade, not a colour of its own
     if (g.shade == null) { g.shade = [0, 1, -1, 2, -2][i % 5]; delete g.color; dirty.add('gyms'); }
   });
@@ -251,16 +256,16 @@ export function removeDemo() {
   save(...KEYS);
 }
 
-/** One row per logged set, for analysis in Python or a spreadsheet. */
+/** One row per logged set (two when left and right were logged separately), for analysis in Python or a spreadsheet. */
 export function toCSV(rowFn) {
   const head = ['date', 'start_time', 'workout', 'gym', 'exercise', 'type', 'set_no', 'set_type', 'kg', 'reps', 'seconds', 'km',
-    'bodyweight_kg', 'load_kg', 'e1rm_epley_kg', 'e1rm_brzycki_kg'];
+    'bodyweight_kg', 'load_kg', 'e1rm_epley_kg', 'e1rm_brzycki_kg', 'side', 'started_with'];
   const q = v => (v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
   const lines = [head.join(',')];
   for (const w of S.workouts) for (const we of w.exercises) {
     const ex = exById(we.exId);
     if (!ex) continue;
-    we.sets.forEach((set, i) => lines.push(rowFn(w, ex, set, i).map(q).join(',')));
+    we.sets.forEach((set, i) => lines.push(...rowFn(w, ex, set, i, we).map(r => r.map(q).join(','))));
   }
   return lines.join('\n');
 }
@@ -276,6 +281,10 @@ export const groupById = id => muscleMap.get(id) || null;
 /** Category of an exercise. Without a muscle it counts as Other. */
 export const familyOf = ex => groupById(ex?.group)?.family || 'other';
 export const isCardio = ex => ex?.group === 'cardio';
+/** Can left and right be logged separately? Not for distances and cardio. */
+export const canSplit = ex => !!ex && ex.type !== 'dist' && !isCardio(ex);
+/** "leg" or "arm", for texts about exercises done one side at a time. */
+export const limb = ex => (familyOf(ex) === 'legs' ? 'leg' : 'arm');
 /** Colour of an exercise: its category's colour at a gym shade level (0 = plain). Grey without a muscle. */
 export const exColor = (ex, level = 0) => shade(groupById(ex?.group)?.color, level);
 

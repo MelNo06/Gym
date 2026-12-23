@@ -9,7 +9,7 @@ export const topPage = () => stack.at(-1);
 /** Re-render the current tab and every open page that allows it. */
 export function refresh() {
   renderTab();
-  for (const p of stack) if (!p.manual) p.render();
+  for (const p of stack) p.manual ? p.onRefresh?.() : p.render();
 }
 
 /**

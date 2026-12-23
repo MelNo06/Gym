@@ -12,12 +12,29 @@ export function e1rm(w, r) {
   return { lo: Math.min(a, b), hi: Math.max(a, b), mid: (a + b) / 2 };
 }
 
+/** Left and right of a set that was logged per side: [left, right], else null. `r` holds the right side, the set itself the left. */
+export const sidesOf = s => (s?.l && s.r ? [s.l, s.r] : s?.r ? [s, s.r] : null);
+/** The side that managed less: lower load × (1 + reps / 30), or fewer reps / less time. A side with 0 reps was not trained. */
+function weaker(a, b) {
+  const n = c => c.reps ?? c.sec ?? 0, v = c => (c.load ?? c.ext ?? 0) * (1 + (c.reps || 0) / 30);
+  if (!(n(a) > 0)) return b;
+  if (!(n(b) > 0)) return a;
+  const d = v(b) - v(a);
+  return (Math.abs(d) > 1e-9 ? d : n(b) - n(a)) < 0 ? b : a;
+}
+
 /**
  * One set with its derived numbers.
+ * Logged per side, the set stands for its weaker side (graphs, 1RM, records); `vol`, `allReps` and `allSec` add up both.
+ * `one` is the volume of the weaker side alone.
  * ext  = weight on the bar / added weight (negative for assistance)
  * load = what is actually moved: ext, or body weight + ext for bodyweight exercises
  */
 export function calc(ex, set, bw) {
+  if (set.r) {
+    const l = calc(ex, { ...set, r: null }, bw), r = calc(ex, { t: set.t, ...set.r }, bw), w = weaker(l, r);
+    return { ...w, l, r, vol: l.vol == null && r.vol == null ? null : (l.vol || 0) + (r.vol || 0), allReps: (l.reps || 0) + (r.reps || 0), allSec: (l.sec || 0) + (r.sec || 0) };
+  }
   const o = { t: set.t || 'n', kg: set.kg ?? null, reps: set.reps ?? null, sec: set.sec ?? null, km: set.km ?? null, ext: null, load: null, vol: null, rm: null };
   switch (ex.type) {
     case 'weight': o.ext = o.kg ?? 0; o.load = o.ext; break;
@@ -29,6 +46,7 @@ export function calc(ex, set, bw) {
     o.vol = (o.load ?? Math.max(0, o.ext)) * o.reps;
     if (ex.type !== 'bw' && o.load != null) o.rm = e1rm(o.load, o.reps);
   }
+  o.one = o.vol; o.allReps = o.reps; o.allSec = o.sec;
   return o;
 }
 
@@ -45,11 +63,11 @@ export function summarize(ex, rawSets, bw, onlyDone = false) {
     if (c.rm && (!o.rm || c.rm.mid > o.rm.mid)) o.rm = { ...c.rm, set: c };
     if (c.reps) {
       if (ex.type !== 'bw' && (!o.top || c.ext > o.top.ext || (c.ext === o.top.ext && c.reps > o.top.reps))) o.top = c;
-      o.vol += c.vol || 0; o.setVol = Math.max(o.setVol, c.vol || 0);
-      o.reps += c.reps; o.maxReps = Math.max(o.maxReps, c.reps);
+      o.vol += c.vol || 0; o.setVol = Math.max(o.setVol, c.one || 0);
+      o.reps += c.allReps; o.maxReps = Math.max(o.maxReps, c.reps);
       if (c.ext === 0) o.bwReps = Math.max(o.bwReps, c.reps);
     }
-    if (c.sec) { o.sec += c.sec; o.maxSec = Math.max(o.maxSec, c.sec); }
+    if (c.sec) { o.sec += c.allSec; o.maxSec = Math.max(o.maxSec, c.sec); }
     if (c.km) o.km += c.km;
   }
   if (o.km > 0 && o.sec > 0) o.pace = o.sec / o.km;
@@ -62,7 +80,7 @@ export const PR_LABEL = { rm: '1RM', wt: 'Weight', vol: 'Volume', reps: 'Reps', 
 const catVal = (cat, c) =>
   cat === 'rm' ? c.rm?.mid
     : cat === 'wt' ? (c.reps > 0 ? c.ext : null)
-      : cat === 'vol' ? c.vol : cat === 'reps' ? c.reps : cat === 'sec' ? c.sec : c.km;
+      : cat === 'vol' ? c.one : cat === 'reps' ? c.reps : cat === 'sec' ? c.sec : c.km;
 
 function sessionBest(ex, sets) {
   const out = {};
@@ -192,6 +210,22 @@ export function prevSets(exId, beforeT, excludeWid, gym = null) {
   }
   return any ? { sets: any, other: true } : null;
 }
+/** The side an exercise was started with the last time it was logged per side ('L' or 'R'), at any gym. */
+export function lastFirst(exId, beforeT, excludeWid) {
+  const arr = sessionsOf(exId);
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const s = arr[i], f = s.w.exercises[s.ei].first;
+    if (f && s.t < beforeT && s.w.id !== excludeWid) return f;
+  }
+  return null;
+}
+/** Best estimated 1RM (or weight, reps, time where there is none) of each side in one session: { l, r } or null. */
+export function sideBest(ex, sess, key) {
+  const get = c => (key === 'rm' ? c.rm?.mid : key === 'ext' ? (c.reps > 0 ? c.ext : null) : c[key]);
+  const best = side => sess.sets.reduce((m, c) => { const v = c.l && c.r ? get(c[side]) : null; return v != null && (key === 'ext' || v > 0) && (m == null || v > m) ? v : m; }, null);
+  const l = best('l'), r = best('r');
+  return l == null || r == null ? null : { l, r };
+}
 /** Gyms an exercise was logged at: ids in the order of the gym list, then null for "no gym". */
 export function gymsOf(exId) {
   const seen = new Set(sessionsOf(exId).map(s => s.gym));
@@ -217,7 +251,7 @@ export function records(exId, gym) {
     if (s.rm) up('rm', s.rm.mid, s.t, { rm: s.rm, set: s.rm.set, bw: s.bw });
     if (s.top && (!r.top || s.top.ext > r.top.v || (s.top.ext === r.top.v && s.top.reps > r.top.set.reps))) r.top = { v: s.top.ext, t: s.t, set: s.top };
     up('sessVol', s.vol || null, s.t);
-    for (const c of s.sets) up('setVol', c.vol || null, s.t, { set: c });
+    for (const c of s.sets) up('setVol', c.one || null, s.t, { set: c });
     up('maxReps', s.maxReps || null, s.t); up('sessReps', s.reps || null, s.t); up('bwReps', s.bwReps || null, s.t);
     up('maxSec', s.maxSec || null, s.t); up('sessSec', s.sec || null, s.t); up('sessKm', s.km || null, s.t);
     if (s.pace && (!r.pace || s.pace < r.pace.v)) r.pace = { v: s.pace, t: s.t };
@@ -362,6 +396,13 @@ export function setText(ex, c) {
     default: return `${num(c.km || 0)} km${c.sec ? ' in ' + fmtClock(c.sec) : ''}`;
   }
 }
+/** Like setText, but with both sides where they were logged: "L 24 × 10, R 24 × 9". */
+export function setBoth(ex, c) {
+  const s = sidesOf(c);
+  if (!s) return setText(ex, c);
+  const [l, r] = s.map(x => setShort(ex, x));
+  return l === r ? `${setText(ex, s[0])} each side` : `L ${l}, R ${r}`;
+}
 /** Compact form for the "Previous" column: "100 × 5" */
 export function setShort(ex, c) {
   switch (ex.type) {
@@ -374,9 +415,13 @@ export function setShort(ex, c) {
 /** Added-weight label for bodyweight lifts: 10 -> "+10 kg", 0 -> "BW", -20 -> "−20 kg" */
 export const extText = (ex, v) => (ex.type === 'weight' ? `${num(v)} kg` : v === 0 ? 'BW' : `${v > 0 ? '+' : '−'}${num(Math.abs(v))} kg`);
 
-/** CSV row for the export. */
-export function csvRow(w, ex, set, i) {
-  const bw = bwAt(w.start), c = calc(ex, set, bw), d = new Date(w.start);
+/** The CSV rows of one set: one, or one for each side. */
+export function csvRow(w, ex, set, i, we) {
+  const s = sidesOf(set);
+  return s ? s.map((x, k) => [...csvLine(w, ex, { ...x, t: set.t }, i), 'LR'[k], we?.first ?? null]) : [[...csvLine(w, ex, set, i), null, null]];
+}
+function csvLine(w, ex, set, i) {
+  const bw = bwAt(w.start), c = calc(ex, { ...set, r: null }, bw), d = new Date(w.start);
   const p = n => String(n).padStart(2, '0');
   const ok = c.load > 0 && c.reps >= 1 && c.reps <= 10 && ex.type !== 'bw';
   return [`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, `${p(d.getHours())}:${p(d.getMinutes())}`, w.name, gymById(w.gymId)?.name ?? null, ex.name, ex.type,

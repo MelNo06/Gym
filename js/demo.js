@@ -25,7 +25,7 @@ export function makeDemo(now = Date.now()) {
     Upper: [['Bench Press', 82, 112, 6, 3, 1], ['Bent-Over Row', 75, 100, 8, 3], ['Shoulder Press (Dumbbell)', 24, 34, 9, 3], ['Lat Pulldown', 70, 92, 10, 3], ['Lateral Raise (Dumbbell)', 12, 18, 12, 3], ['Barbell Curl', 38, 50, 9, 2]],
     Push: [['Bench Press', 82, 112, 5, 3, 1], ['Overhead Press', 50, 68, 6, 3, 1], ['Incline Bench Press (Dumbbell)', 30, 42, 9, 3], ['Lateral Raise (Dumbbell)', 12, 18, 12, 3], ['Triceps Rope Pushdown', 32, 48, 12, 3], ['Dip', 'bw', 0, 8, 3]],
     Pull: [['Deadlift', 130, 180, 4, 2, 1], ['Pull-Up', 'bw', 0, 6, 4], ['Bent-Over Row', 75, 100, 8, 3], ['Lat Pulldown', 70, 92, 10, 3], ['Barbell Curl', 38, 50, 9, 3], ['Plank', 'time', 0, 0, 2]],
-    Legs: [['Squat', 100, 142, 5, 3, 1], ['Romanian Deadlift', 95, 130, 8, 3], ['Leg Press', 200, 290, 10, 3], ['Seated Leg Curl', 55, 75, 11, 3], ['Standing Calf Raise', 90, 130, 12, 3], ['Hanging Leg Raise', 'reps', 0, 0, 3]],
+    Legs: [['Squat', 100, 142, 5, 3, 1], ['Romanian Deadlift', 95, 130, 8, 3], ['Leg Press', 200, 290, 10, 3], ['Bulgarian Split Squat', 24, 36, 9, 3], ['Seated Leg Curl', 55, 75, 11, 3], ['Standing Calf Raise', 90, 130, 12, 3], ['Hanging Leg Raise', 'reps', 0, 0, 3]],
   };
   const order = ['Upper', 'Legs', 'Push', 'Pull'];
   // The second gym's machines and cables run about 15 % heavier, so the same lift moves less weight there.
@@ -71,8 +71,13 @@ export function makeDemo(now = Date.now()) {
         if (warm) sets.push({ t: 'w', kg: r25(wk * 0.6), reps: 5 });
         for (let i = 0; i < nsets; i++) sets.push({ t: 'n', kg: wk, reps: Math.max(1, reps + (rnd() < 0.25 ? 1 : 0) - Math.floor(i * 0.6 + rnd() * 0.7)) });
       }
+      const first = {};
+      if (ex === 'Bulgarian Split Squat') {                  // one leg at a time; the left leg starts weaker and catches up
+        first.first = Math.floor(k / 4) % 2 ? 'L' : 'R';
+        for (const s of sets) { s.r = { kg: s.kg, reps: s.reps }; s.reps = Math.max(1, s.reps - Math.round(2.4 * (1 - p))); }
+      }
       const ss = name === 'Push' && (ex === 'Lateral Raise (Dumbbell)' || ex === 'Triceps Rope Pushdown') ? { ss: 'demo-ss' } : {};
-      exercises.push({ exId: id(ex), ...ss, notes: '', sets });
+      exercises.push({ exId: id(ex), ...ss, ...first, notes: '', sets });
     }
     workouts.push({ id: 'demo' + d, name, gymId, start, end: start + (58 + rnd() * 25) * 60000, notes: '', routineId: 'demo-' + name, exercises });
   }

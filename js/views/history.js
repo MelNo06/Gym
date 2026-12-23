@@ -201,7 +201,7 @@ export function openWorkout(id) {
       { label: 'Do this workout again', onClick: () => startWorkout({ name: w.name, exercises: w.exercises, routineId: w.routineId }) },
       {
         label: 'Save as routine', onClick: () => {
-          S.routines.push({ id: uid(), name: w.name, notes: '', exercises: w.exercises.map(we => ({ exId: we.exId, ...(we.ss ? { ss: we.ss } : {}), notes: '', sets: we.sets.map(s => ({ ...s })) })) });
+          S.routines.push({ id: uid(), name: w.name, notes: '', exercises: w.exercises.map(we => ({ exId: we.exId, ...(we.ss ? { ss: we.ss } : {}), notes: '', sets: we.sets.map(s => ({ ...s, ...(s.r ? { r: { ...s.r } } : {}) })) })) });
           save('routines'); toast('Routine saved');
         },
       },

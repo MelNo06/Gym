@@ -193,7 +193,11 @@ export const MUSCLES = [
   ['cardio', 'Cardio', 'cardio'],
 ].map(([id, name, family]) => ({ id, name, family }));
 
+/** Trained one arm or leg at a time: these start out with left and right logged separately. */
+const ONE_SIDED = new Set(['Dumbbell Row', 'Single-Arm Cable Row', 'Concentration Curl', 'Single-Leg Press', 'Bulgarian Split Squat', 'Step-Up',
+  'Pistol Squat', 'Single-Leg Romanian Deadlift', 'Cable Kickback', 'Single-Leg Calf Raise', 'Side Plank']);
+
 export const LIBRARY = RAW.trim().split('\n').map(line => {
   const [name, type, equip, muscle] = line.split('|');
-  return { id: 'lib-' + slug(name), name, type, equip, group: muscle, notes: '', builtin: true };
+  return { id: 'lib-' + slug(name), name, type, equip, group: muscle, notes: '', builtin: true, ...(ONE_SIDED.has(name) ? { sides: true } : {}) };
 });

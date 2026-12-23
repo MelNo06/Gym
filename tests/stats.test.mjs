@@ -141,3 +141,22 @@ const b = st.bins(now - 91 * DAY, now, 'week'); console.log('weekly bins', b.map
 console.log('streak', st.streakWeeks(now), 'PR total', [...st.idx().wstats.values()].reduce((a, x) => a + x.prs, 0));
 const lp = st.sessionsOf('lib-lat-pulldown'); console.log('lat pulldown top by gym', lp.filter(x => x.gym === 'demo-g1').at(-1).top.ext, lp.filter(x => x.gym === 'demo-g2').at(-1).top.ext, 'gyms', JSON.stringify(st.gymsOf('lib-lat-pulldown')));
 console.log('OK');
+
+// ---- left and right ----
+{
+  const ex = { type: 'weight' }, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+  const c = st.calc(ex, { kg: 24, reps: 10, r: { kg: 24, reps: 9 } }, 80);
+  assert.equal(c.reps, 9); near(c.vol, 24 * 19); near(c.one, 216); assert.equal(c.allReps, 19); near(c.rm.mid, st.e1rm(24, 9).mid);
+  assert.equal(st.calc(ex, { kg: 22, reps: 10, r: { kg: 24, reps: 9 } }, 80).kg, 22);
+  assert.equal(st.calc(ex, { kg: 24, reps: 0, r: { kg: 24, reps: 9 } }, 80).reps, 9, 'a side with 0 reps was not trained');
+  assert.equal(st.calc({ type: 'wbw' }, { reps: 6, r: { reps: 8 } }, null).reps, 6, 'works without a body weight');
+  assert.equal(st.calc({ type: 'time' }, { sec: 60, r: { sec: 45 } }, 80).sec, 45);
+  const sm = st.summarize(ex, [{ kg: 24, reps: 10, r: { kg: 24, reps: 9 } }, { t: 'w', kg: 10, reps: 5, r: { kg: 10, reps: 5 } }], 80);
+  assert.equal(sm.sets.length, 1); near(sm.vol, 456); assert.equal(sm.reps, 19); assert.equal(sm.maxReps, 9);
+  assert.equal(st.setBoth(ex, c), 'L 24 × 10, R 24 × 9'); assert.equal(st.setBoth(ex, { kg: 24, reps: 9, r: { kg: 24, reps: 9 } }), '24 kg × 9 each side');
+  assert.equal(st.setText(ex, c), '24 kg × 9'); assert.equal(st.setBoth(ex, { kg: 20, reps: 5 }), '20 kg × 5');
+  const w = { start: Date.now(), name: 'x' }, rows = st.csvRow(w, { ...ex, name: 'B' }, { t: 'n', kg: 24, reps: 10, r: { kg: 24, reps: 9 } }, 0, { first: 'R' });
+  assert.equal(rows.length, 2); assert.deepEqual(rows.map(r => r.slice(-2)), [['L', 'R'], ['R', 'R']]); assert.deepEqual(rows.map(r => r[9]), [10, 9]);
+  assert.equal(rows[0].length, 18);
+  console.log('left and right ok');
+}
